@@ -3,11 +3,13 @@ import Link from "next/link";
 import { notFound, useRouter } from "next/navigation";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import { Loading } from "@/components/ui";
-import { buildReport, personalPace, pickQuestions, scoreResponse, topicStandings } from "@/lib/cbl";
-import { addReport, newId, useStore } from "@/lib/store";
+import { generateQuiz } from "@/lib/api";
+import { allocateQuestions, buildReport, personalPace, pickQuestions, scoreResponse, topicStandings } from "@/lib/cbl";
+import { syllabusTopics } from "@/lib/generate";
+import { addReport, newId, updateSubject, useStore } from "@/lib/store";
 import type { Question } from "@/lib/types";
 
-const QUESTION_COUNT = 10;
+const COUNT_OPTIONS = [5, 10, 15, 20];
 const SECONDS_PER_QUESTION = 60;
 
 export default function Quiz({ params }: { params: Promise<{ id: string }> }) {
@@ -23,6 +25,11 @@ export default function Quiz({ params }: { params: Promise<{ id: string }> }) {
   const [times, setTimes] = useState<number[]>([]);
   const [remaining, setRemaining] = useState(0);
   const [finishing, setFinishing] = useState(false);
+  const [count, setCount] = useState(10);
+  /** Generated questions waiting for the user to press Start (fullscreen needs a fresh click). */
+  const [prepared, setPrepared] = useState<Question[] | null>(null);
+  const [preparing, setPreparing] = useState(false);
+  const [prepError, setPrepError] = useState<string | null>(null);
 
   const startedAt = useRef(0);
   const questionStartedAt = useRef(0);
@@ -30,7 +37,11 @@ export default function Quiz({ params }: { params: Promise<{ id: string }> }) {
   const subject = state?.subjects.find((s) => s.id === id);
   const reports = state ? state.reports.filter((r) => r.subjectId === id) : [];
   const isDiagnostic = reports.length === 0;
-  const timeLimit = Math.min(QUESTION_COUNT, subject?.questions.length ?? QUESTION_COUNT) * SECONDS_PER_QUESTION;
+  /** Subjects made from a syllabus get fresh LLM questions; demo subjects draw from their fixed bank. */
+  const generated = !!subject?.syllabus;
+  const available = generated ? Infinity : (subject?.questions.length ?? 0);
+  const planned = questions?.length ?? prepared?.length ?? Math.min(count, available);
+  const timeLimit = planned * SECONDS_PER_QUESTION;
 
   const finish = useCallback(
     (finalTimes: number[]) => {
@@ -73,17 +84,41 @@ export default function Quiz({ params }: { params: Promise<{ id: string }> }) {
   if (!state) return <Loading />;
   if (!subject) notFound();
 
-  if (subject.status !== "ready" || subject.questions.length === 0) {
+  if (!generated && subject.questions.length === 0) {
     return (
       <div className="card empty">
-        This subject has no question bank yet. <Link href={`/subjects/${id}`}>Back to subject</Link>
+        This subject has no topics to quiz on yet. <Link href={`/subjects/${id}`}>Back to subject</Link>
       </div>
     );
   }
 
+  const standings = topicStandings(subject, reports, state.studied[id] ?? []);
+
+  const prepare = async () => {
+    setPreparing(true);
+    setPrepError(null);
+    try {
+      const info = new Map(syllabusTopics(subject).map((t) => [t.id, t]));
+      const topics = allocateQuestions(subject, standings, !isDiagnostic, count).map(({ topicId, count: n }) => ({
+        id: topicId,
+        name: info.get(topicId)?.name ?? subject.topics.find((t) => t.id === topicId)?.name ?? topicId,
+        subtopics: info.get(topicId)?.subtopics ?? [],
+        count: n,
+        notes: subject.pages.find((p) => p.topicId === topicId)?.markdown,
+      }));
+      const made = (await generateQuiz(subject.syllabus?.subject || subject.name, topics)).map((q) => ({ ...q, id: newId("q") }));
+      // Keep them on the subject so reports can show every question later.
+      updateSubject(subject.id, (s) => ({ ...s, questions: [...s.questions, ...made] }));
+      setPrepared(made.sort(() => Math.random() - 0.5));
+    } catch (err) {
+      setPrepError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setPreparing(false);
+    }
+  };
+
   const start = () => {
-    const standings = topicStandings(subject, reports, state.studied[id] ?? []);
-    const qs = pickQuestions(subject, reports, standings, QUESTION_COUNT);
+    const qs = prepared ?? pickQuestions(subject, reports, standings, count);
     setQuestions(qs);
     setChosen(qs.map(() => null));
     setSwitches(qs.map(() => 0));
@@ -105,13 +140,32 @@ export default function Quiz({ params }: { params: Promise<{ id: string }> }) {
         <h1 style={{ margin: "6px 0 10px" }}>{isDiagnostic ? "Diagnostic test" : "Practice quiz"}</h1>
         <p className="muted" style={{ marginTop: 0 }}>
           {isDiagnostic
-            ? "This first test covers every topic evenly. It sets your starting rankings."
-            : "This quiz is built from your previous reports. It focuses on misconceptions first, then gaps, then shaky topics, and re-checks a few mastered ones."}
+            ? "This first test spreads questions evenly across the syllabus. It sets your starting rankings."
+            : "This quiz targets your lowest-ranked topics first: misconceptions, then gaps, then shaky topics."}
         </p>
+        <div className="field" style={{ marginTop: 18 }}>
+          <label>Number of questions</label>
+          <div className="segmented">
+            {COUNT_OPTIONS.filter((n) => n <= Math.max(available, COUNT_OPTIONS[0])).map((n) => (
+              <button
+                key={n}
+                type="button"
+                className={count === n ? "active" : ""}
+                disabled={preparing}
+                onClick={() => {
+                  setCount(n);
+                  setPrepared(null);
+                }}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="grid grid-3" style={{ margin: "18px 0" }}>
           <div className="card" style={{ boxShadow: "none" }}>
             <div className="stat-label">Questions</div>
-            <div className="stat-value">{Math.min(QUESTION_COUNT, subject.questions.length)}</div>
+            <div className="stat-value">{planned}</div>
           </div>
           <div className="card" style={{ boxShadow: "none" }}>
             <div className="stat-label">Time limit</div>
@@ -146,9 +200,23 @@ export default function Quiz({ params }: { params: Promise<{ id: string }> }) {
           Answering quickly but wrongly counts as a misconception, and those are what the next quiz targets first. Your normal speed is
           learned from earlier quizzes, so slow readers aren&rsquo;t penalised.
         </p>
-        <button className="btn btn-primary btn-lg" onClick={start}>
-          Start quiz in full screen
-        </button>
+        {prepError ? (
+          <div className="banner banner-error small">
+            <strong>Couldn&apos;t generate the quiz.</strong> {prepError}
+          </div>
+        ) : null}
+        {generated && !prepared ? (
+          <button className="btn btn-primary btn-lg" onClick={prepare} disabled={preparing}>
+            {preparing ? `Generating ${count} questions…` : `Generate ${count} questions`}
+          </button>
+        ) : (
+          <div className="row">
+            <button className="btn btn-primary btn-lg" onClick={start}>
+              Start quiz in full screen
+            </button>
+            {prepared ? <span className="small muted">{prepared.length} questions ready</span> : null}
+          </div>
+        )}
       </div>
     );
   }

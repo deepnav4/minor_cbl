@@ -242,6 +242,32 @@ export function pickQuestions(
   return shuffle(scored.slice(0, count).map((s) => s.q));
 }
 
+/**
+ * Splits `count` questions over topics for a generated quiz.
+ * Diagnostic (no reports yet): evenly spaced across the whole syllabus.
+ * Afterwards: highest-priority topics first (weak, confidently wrong, unstudied), one each, then round again.
+ */
+export function allocateQuestions(
+  subject: Subject,
+  standings: TopicStanding[],
+  ranked: boolean,
+  count: number,
+): { topicId: string; count: number }[] {
+  const ids = subject.topics.map((t) => t.id);
+  if (!ids.length || count <= 0) return [];
+  const order = ranked
+    ? [...standings].sort((a, b) => b.priority - a.priority).map((s) => s.topicId)
+    : ids.length <= count
+      ? ids
+      : Array.from({ length: count }, (_, i) => ids[Math.floor((i * ids.length) / count)]);
+  const counts = new Map<string, number>();
+  for (let i = 0; i < count; i++) {
+    const t = order[i % order.length];
+    counts.set(t, (counts.get(t) ?? 0) + 1);
+  }
+  return [...counts].map(([topicId, n]) => ({ topicId, count: n }));
+}
+
 function shuffle<T>(arr: T[]): T[] {
   const a = [...arr];
   for (let i = a.length - 1; i > 0; i--) {

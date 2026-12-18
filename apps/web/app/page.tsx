@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { ProficiencyChart } from "@/components/charts";
 import { formatDate, Loading, ProgressBar, QuadrantBar, QuadrantLegend, Stat } from "@/components/ui";
 import { subjectProficiency, topicStandings } from "@/lib/cbl";
+import { needsMaterial } from "@/lib/generate";
 import { useStore } from "@/lib/store";
 
 export default function Dashboard() {
@@ -76,6 +77,18 @@ export default function Dashboard() {
                 )}
               </div>
               <div className="stack" style={{ gap: 10 }}>
+                {needsMaterial(subject) ? (
+                  <div>
+                    <div className="row small muted" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+                      <span>
+                        {(state.generating[subject.id] ?? []).length ? "Writing study material" : "Study material"} ·{" "}
+                        {subject.pages.length}/{subject.topics.length} topics
+                      </span>
+                      <span>{Math.round((subject.pages.length / subject.topics.length) * 100)}%</span>
+                    </div>
+                    <ProgressBar value={(subject.pages.length / subject.topics.length) * 100} color="var(--doubt)" />
+                  </div>
+                ) : null}
                 <div>
                   <div className="row small muted" style={{ justifyContent: "space-between", marginBottom: 4 }}>
                     <span>Study progress</span>

@@ -14,6 +14,25 @@ The original chat was deleted. This file plus the rest of `context/` is everythi
 | Deck | `utils/presentation.pptx` | 17 slides, minimalist; built by `utils/build_presentation.py` |
 | Example docs (format reference) | `example_docs/` | NIT Jalandhar B.Tech research report PDF + "Fine-Grained Hate Speech" pptx the user wants us to match |
 
+## Update 2026-12-17: syllabus image → tree (built)
+- `apps/api/src/syllabus.ts` + `POST /syllabus/image` `{images: [data URLs, 1–6]}` → `SyllabusTree` `{subject, units[{title, topics[{title, subtopics[]}]}]}`. Calls OpenRouter; `normalize()` drops empty/duplicate nodes.
+- Web: `lib/api.ts` (downscales photos to ≤2000px JPEG, posts to `NEXT_PUBLIC_API_URL`, default `http://localhost:4000`); `/subjects/new` image tab accepts several photos, shows "Reading syllabus…" and errors; the subject stores `syllabus` + flat `topics`; the subject page shows a "Syllabus" card.
+- Needs `OPENROUTER_API_KEY` in root `.env` (never in `.env.example`, which is tracked by git). Tested end to end on 2026-12-17 with a 4-unit OS syllabus image: 22 topics, ~5.5 s, course code/credits/textbooks ignored.
+- The prompt makes each topic stand alone ("prevention" → "Deadlock prevention"), and `normalize()` capitalises the first letter of each topic.
+- `.claude/launch.json` now has `api` (port 4000) next to `web`.
+- Subject page redesigned (2026-12-17): compact header, one stat strip, then two panes that fit the viewport without page scroll: **Syllabus tree (left, collapsible units)** | **Topic rankings (right)**, each scrolling inside. Charts/reports sit below. Buttons are "Study" (was "Just study") and are disabled with a hint until content exists.
+- **Study material + quiz generation (built 2026-12-17):**
+  - api: `src/llm.ts` (shared OpenRouter call), `src/study.ts`: `POST /study/topic` → `{markdown}` (~700 words, ~10 s), `POST /quiz/generate` `{subject, topics:[{id,name,subtopics,count,notes?}]}` → `{questions}` (max 30).
+  - web: `lib/generate.ts` (`ensureMaterial`, `syllabusTopics`, `needsMaterial`), `components/generation-runner.tsx`, `store.updateSubject/getSubject/setGenerating` (`state.generating` is in-memory only).
+  - Subject page: live "Writing study material · x of y" strip with %, the topics being written, failed count + Retry; syllabus topics show ✓ / writing… / queued and link to `study?topic=<id>`. Study unlocks with the first page; the quiz is available as soon as topics exist.
+  - Quiz page: count picker → "Generate N questions" → "Start quiz in full screen" (two clicks because fullscreen needs a fresh click). Generated questions are appended to `subject.questions` so reports can show them.
+  - Tested end to end on a 22-topic OS syllabus: all pages generated, 5-question diagnostic generated (spread over 4 units), report and rankings updated.
+  - Known: a fetch that dies mid-request (tab closed, api down) marks that topic failed; press Retry.
+- **Delete subject (2026-12-18):** "Delete" button on the subject page → confirm dialog listing what goes (syllabus tree/topics, study pages + progress, questions, quiz reports). `store.deleteSubject()` cascades: removes the subject (which holds syllabus, pages, questions), its reports and `studied[id]`, and clears `generating[id]`; running generation stops because workers re-check the subject before each topic. Demo (seed) subjects are hidden through `Saved.removed`; "Reset demo" on /about brings them back. Tested in the browser (cancel keeps everything; delete clears storage and returns to the dashboard).
+- **OpenRouter credits:** OpenRouter reserves `max_tokens` up front, so a low balance fails with 402 even for small requests. Quiz `max_tokens` is now `300 + 220 × questions` (was 6000); study pages use 2500. A 402 shows "Your OpenRouter account is out of credits…". On 2026-12-18 the account could afford only ~534 tokens, so pages and quizzes over ~1 question fail until credits are added.
+- Next: iterative RAG (feed previous reports into quiz generation), PDF pipeline into the same tree, Postgres.
+- Older next-steps note: PDF pipeline into the same tree, then study pages per topic, then question bank.
+
 ## Web app screens (apps/web/app)
 - `/` main dashboard: stats, subject cards, proficiency-over-time chart, all eval reports
 - `/subjects/new`: add subject (PDF or syllabus image). Creates a `pending` subject; generation isn't wired up yet

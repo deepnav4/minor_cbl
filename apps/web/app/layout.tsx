@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { GenerationRunner } from "@/components/generation-runner";
 import "./globals.css";
 
 export const metadata = {
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           </div>
         </header>
         <main className="container">{children}</main>
+        <GenerationRunner />
       </body>
     </html>
   );

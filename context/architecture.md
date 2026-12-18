@@ -11,7 +11,7 @@ An AI study platform built on **confidence-based learning** (see `confidence-bas
 3. **Subject dashboard** (one per subject) — shows the current learning status.
    Initially there are **no rankings or proficiency** values: the student must take **one test first** to get rankings.
    From here, two paths:
-   - **Just study** through the provided content → track how much is studied and which topics are left;
+   - **Study** (button was "Just study") through the provided content → track how much is studied and which topics are left;
      re-rank topics with small factors from that.
    - **Give evaluation / quiz** → Quiz evaluation (below).
 4. **Quiz evaluation**

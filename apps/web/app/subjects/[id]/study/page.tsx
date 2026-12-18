@@ -7,10 +7,17 @@ import remarkGfm from "remark-gfm";
 import { Loading, ProgressBar } from "@/components/ui";
 import { markStudied, useStore } from "@/lib/store";
 
-export default function Study({ params }: { params: Promise<{ id: string }> }) {
+export default function Study({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ topic?: string }>;
+}) {
   const { id } = use(params);
+  const { topic: startTopic } = use(searchParams);
   const state = useStore();
-  const [index, setIndex] = useState(0);
+  const [chosenIndex, setIndex] = useState<number | null>(null);
   if (!state) return <Loading />;
 
   const subject = state.subjects.find((s) => s.id === id);
@@ -26,6 +33,10 @@ export default function Study({ params }: { params: Promise<{ id: string }> }) {
     );
   }
 
+  // Open at the topic from ?topic= the first time; after that, follow the pager.
+  const startIndex = Math.max(0, pages.findIndex((p) => p.topicId === startTopic));
+  const index = Math.min(chosenIndex ?? startIndex, pages.length - 1);
+  const stillWriting = subject.topics.length - new Set(pages.map((p) => p.topicId)).size;
   const page = pages[index];
   const topic = subject.topics.find((t) => t.id === page.topicId);
   const isDone = studied.includes(page.id);
@@ -70,7 +81,9 @@ export default function Study({ params }: { params: Promise<{ id: string }> }) {
               </button>
             ))}
           </div>
-          <span className="small muted">Outlined pages are studied</span>
+          <span className="small muted">
+            {subject.syllabus && stillWriting > 0 ? `${stillWriting} more topics being written · ` : ""}Outlined pages are studied
+          </span>
         </div>
       </div>
 

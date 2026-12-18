@@ -28,14 +28,24 @@ export interface Question {
   difficulty?: 1 | 2 | 3;
 }
 
+/** Syllabus tree returned by the api (POST /syllabus/image). */
+export interface SyllabusTree {
+  subject: string;
+  units: { title: string; topics: { title: string; subtopics: string[] }[] }[];
+}
+
 export interface Subject {
   id: string;
   name: string;
   source: { type: SourceType; filename: string };
   createdAt: string;
-  /** "ready" once study content + question bank have been generated. */
+  /** "ready" once study material exists for every topic. */
   status: "ready" | "pending";
   topics: Topic[];
+  /** Units → topics → subtopics, as read from the syllabus. */
+  syllabus?: SyllabusTree;
+  /** topicId → error message for study material that failed to generate. */
+  failedTopics?: Record<string, string>;
   pages: StudyPage[];
   questions: Question[];
 }
