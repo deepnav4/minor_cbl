@@ -17,6 +17,14 @@ export interface StudyPage {
   markdown: string;
 }
 
+/** One message in the AI tutor chat of a study page. */
+export interface ChatMessage {
+  role: "user" | "assistant";
+  text: string;
+  /** Text the student selected in the notes. */
+  quote?: string;
+}
+
 export interface Question {
   id: string;
   topicId: string;
@@ -60,6 +68,10 @@ export interface Response {
   timeSec: number;
   /** Expected time for a prepared student (see idealTimeSec). */
   idealSec: number;
+  /** Time allowed for the question. Missing on reports from before per-question timers. */
+  limitSec?: number;
+  /** The timer ended the question (with or without an answer picked). */
+  timedOut?: boolean;
   /** How many times the answer was changed before moving on. */
   switches: number;
   /** Inferred confidence in [0, 1]; null when unanswered. */

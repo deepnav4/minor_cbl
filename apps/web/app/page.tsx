@@ -1,15 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ProficiencyChart } from "@/components/charts";
-import { formatDate, Loading, ProgressBar, QuadrantBar, QuadrantLegend, Stat } from "@/components/ui";
+import { formatDate, Loading, ProgressBar, QuadrantBar, QuadrantLegend, Stat, StatStrip } from "@/components/ui";
 import { subjectProficiency, topicStandings } from "@/lib/cbl";
 import { needsMaterial } from "@/lib/generate";
 import { useStore } from "@/lib/store";
 
 export default function Dashboard() {
   const state = useStore();
-  const router = useRouter();
   if (!state) return <Loading />;
 
   const { subjects, reports, studied } = state;
@@ -44,25 +42,33 @@ export default function Dashboard() {
       <div className="page-head">
         <div>
           <h1>Dashboard</h1>
-          <p>Your subjects, proficiency and every evaluation so far.</p>
+          <p>Your subjects and how well you know them.</p>
         </div>
         <Link href="/subjects/new" className="btn btn-primary">
-          + Add subject
+          Add subject
         </Link>
       </div>
 
-      <div className="grid grid-4" style={{ marginBottom: 16 }}>
-        <Stat label="Subjects" value={subjects.length} />
-        <Stat label="Quizzes taken" value={reports.length} />
-        <Stat label="Average proficiency" value={avg === null ? "—" : `${avg}%`} sub="confidence-weighted" />
-        <Stat label="Topics mastered" value={rows.reduce((s, r) => s + r.mastered, 0)} sub="proficiency ≥ 80%" />
-      </div>
+      <StatStrip>
+        <Stat label="Subjects" value={subjects.length} sub={`${ranked.length} tested`} />
+        <Stat label="Quizzes taken" value={reports.length} sub={reports.length ? `last on ${formatDate(reports[reports.length - 1].createdAt)}` : "none yet"} />
+        <Stat label="Average proficiency" value={avg === null ? "—" : `${avg}%`} sub="across tested subjects" />
+        <Stat label="Topics mastered" value={rows.reduce((s, r) => s + r.mastered, 0)} sub="80% or higher" />
+      </StatStrip>
 
-      <div className="grid grid-2" style={{ marginBottom: 16 }}>
+      <h2 className="section-title">Subjects</h2>
+      {rows.length === 0 ? (
+        <div className="card empty">
+          <h2>No subjects yet</h2>
+          <p>Add a photo of your syllabus to get study notes and quizzes.</p>
+          <Link href="/subjects/new" className="btn btn-primary">Add your first subject</Link>
+        </div>
+      ) : null}
+      <div className="grid grid-2 section">
         {rows.map(({ subject, reports: rs, proficiency, studyPct }) => {
           const last = rs[rs.length - 1];
           return (
-            <Link key={subject.id} href={`/subjects/${subject.id}`} className="card" style={{ color: "inherit", textDecoration: "none" }}>
+            <Link key={subject.id} href={`/subjects/${subject.id}`} className="card card-link">
               <div className="card-head">
                 <div>
                   <h2>{subject.name}</h2>
@@ -71,15 +77,15 @@ export default function Dashboard() {
                   </p>
                 </div>
                 {proficiency === null ? (
-                  <span className="badge">Not ranked</span>
+                  <span className="small muted">Not tested yet</span>
                 ) : (
-                  <span className="badge badge-accent">{proficiency}% proficient</span>
+                  <span className="score">{proficiency}%</span>
                 )}
               </div>
-              <div className="stack" style={{ gap: 10 }}>
+              <div className="stack">
                 {needsMaterial(subject) ? (
                   <div>
-                    <div className="row small muted" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+                    <div className="row between small muted" style={{ marginBottom: 6 }}>
                       <span>
                         {(state.generating[subject.id] ?? []).length ? "Writing study material" : "Study material"} ·{" "}
                         {subject.pages.length}/{subject.topics.length} topics
@@ -90,18 +96,18 @@ export default function Dashboard() {
                   </div>
                 ) : null}
                 <div>
-                  <div className="row small muted" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+                  <div className="row between small muted" style={{ marginBottom: 6 }}>
                     <span>Study progress</span>
                     <span>{studyPct}%</span>
                   </div>
                   <ProgressBar value={studyPct} />
                 </div>
                 <div>
-                  <div className="row small muted" style={{ justifyContent: "space-between", marginBottom: 4 }}>
+                  <div className="row between small muted" style={{ marginBottom: 6 }}>
                     <span>Latest quiz</span>
                     <span>{last ? `${formatDate(last.createdAt)} · ${rs.length} taken` : "No quiz yet"}</span>
                   </div>
-                  {last ? <QuadrantBar counts={last.quadrants} /> : <div className="small muted">Take one test to unlock rankings.</div>}
+                  {last ? <QuadrantBar counts={last.quadrants} /> : <QuadrantBar counts={{ mastery: 0, doubt: 0, misinformed: 0, uninformed: 0 }} />}
                 </div>
               </div>
             </Link>
@@ -109,42 +115,23 @@ export default function Dashboard() {
         })}
       </div>
 
-      <div className="grid grid-2" style={{ marginBottom: 16 }}>
-        <div className="card">
+      {reports.length ? (
+        <div className="card section">
           <div className="card-head">
             <div>
               <h2>Proficiency over time</h2>
-              <p>Confidence-weighted score per quiz</p>
+              <p>Score per quiz, adjusted for confidence</p>
             </div>
           </div>
-          {reports.length ? (
-            <ProficiencyChart data={chartData} series={chartSeries} />
-          ) : (
-            <div className="empty">No quizzes yet.</div>
-          )}
+          <ProficiencyChart data={chartData} series={chartSeries} />
         </div>
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <h2>How confidence-based learning reads your answers</h2>
-              <p>Confidence is measured from your answer time, so you never have to rate yourself</p>
-            </div>
-          </div>
-          <div className="stack small" style={{ gap: 10 }}>
-            <div><span className="badge q-mastery">Mastery</span> Correct and confident. This is real knowledge.</div>
-            <div><span className="badge q-doubt">Doubt</span> Correct but slow or hesitant. The knowledge is fragile and needs reinforcing.</div>
-            <div><span className="badge q-misinformed">Misinformed</span> Wrong but answered quickly. A misconception, so it is fixed first.</div>
-            <div><span className="badge q-uninformed">Uninformed</span> Wrong and hesitant. A plain gap that is easy to fill.</div>
-            <Link href="/about" className="small">Read how scoring works →</Link>
-          </div>
-        </div>
-      </div>
+      ) : null}
 
       <div className="card">
         <div className="card-head">
           <div>
-            <h2>Evaluation reports</h2>
-            <p>Every quiz is stored and used to generate the next one</p>
+            <h2>Reports</h2>
+            <p>Open one to review every answer. <Link href="/about">What do the colours mean?</Link></p>
           </div>
           <QuadrantLegend />
         </div>
@@ -158,15 +145,15 @@ export default function Dashboard() {
                   <th>Type</th>
                   <th>Accuracy</th>
                   <th>Proficiency</th>
-                  <th style={{ width: "26%" }}>Quadrants</th>
+                  <th style={{ width: "26%" }}>Answers</th>
                 </tr>
               </thead>
               <tbody>
                 {[...reports].reverse().map((r) => (
-                  <tr key={r.id} onClick={() => router.push(`/reports/${r.id}`)}>
-                    <td>{formatDate(r.createdAt)}</td>
+                  <tr key={r.id}>
+                    <td><Link href={`/reports/${r.id}`}>{formatDate(r.createdAt)}</Link></td>
                     <td>{subjectName(r.subjectId)}</td>
-                    <td><span className="badge">{r.kind === "diagnostic" ? "Diagnostic" : "Practice"}</span></td>
+                    <td className="muted">{r.kind === "diagnostic" ? "Diagnostic" : "Practice"}</td>
                     <td>{r.accuracy}%</td>
                     <td><strong>{r.proficiency}%</strong></td>
                     <td><QuadrantBar counts={r.quadrants} /></td>
@@ -176,7 +163,7 @@ export default function Dashboard() {
             </table>
           </div>
         ) : (
-          <div className="empty">No reports yet.</div>
+          <div className="empty">No reports yet. They appear here after your first quiz.</div>
         )}
       </div>
     </>

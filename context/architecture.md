@@ -30,6 +30,11 @@ An AI study platform built on **confidence-based learning** (see `confidence-bas
      graphs show improvement over time.
    - Clicking a report opens a **detailed report** of what happened in that quiz.
 
+## Built so far (2026-12-23)
+Built: syllabus image input, AI notes, subject and main dashboards, quiz, reports. Added beyond the diagram: an AI tutor inside the notes.
+Changed: each question has its own time limit instead of one for the whole quiz.
+Not built: PDF input (step 2) and the full loop in step 5; past reports currently choose the topics, but aren't sent to the question writer.
+
 ## Mapping to the monorepo
 - `apps/web` (Next.js): upload, subject dashboard, study reader (paginated markdown), full-screen quiz, reports, main dashboard.
 - `apps/api` (Express): orchestration, LLM calls, RAG, persistence.

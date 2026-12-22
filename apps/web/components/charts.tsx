@@ -12,8 +12,10 @@ import {
   YAxis,
 } from "recharts";
 
-const SERIES_COLORS = ["#228b84", "#315fa0", "#d29b37", "#8a5bb5", "#c2453b"];
-const axis = { fontSize: 12, fill: "#5c6878" };
+const SERIES_COLORS = ["#1f6f6a", "#8a8f97", "#c9973f", "#7a6a94", "#b5483f"];
+const tooltip = { fontSize: 13, border: "1px solid #e7e6e3", borderRadius: 7, boxShadow: "none" };
+const legendText = (name: string) => <span style={{ color: "#64686e" }}>{name}</span>;
+const axis = { fontSize: 12, fill: "#64686e" };
 
 /** Proficiency over quiz attempts. One line per series key. */
 export function ProficiencyChart({
@@ -28,15 +30,15 @@ export function ProficiencyChart({
   return (
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -18 }}>
-        <CartesianGrid stroke="#eef1f5" vertical={false} />
-        <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "#e2e7ee" }} />
+        <CartesianGrid stroke="#efeeeb" vertical={false} />
+        <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "#e7e6e3" }} />
         <YAxis domain={[0, 100]} tick={axis} tickLine={false} axisLine={false} unit="%" />
-        <Tooltip formatter={(v) => `${v}%`} />
-        {series.length > 1 ? <Legend wrapperStyle={{ fontSize: 12 }} /> : null}
+        <Tooltip contentStyle={tooltip} formatter={(v) => `${v}%`} />
+        {series.length > 1 ? <Legend wrapperStyle={{ fontSize: 12 }} formatter={legendText} /> : null}
         {series.map((s, i) => (
           <Line
             key={s.key}
-            type="monotone"
+            type="linear"
             dataKey={s.key}
             name={s.name}
             stroke={SERIES_COLORS[i % SERIES_COLORS.length]}
@@ -56,31 +58,31 @@ export function QuadrantTrendChart({ data, height = 240 }: { data: Record<string
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -24 }} barSize={28}>
-        <CartesianGrid stroke="#eef1f5" vertical={false} />
-        <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "#e2e7ee" }} />
+        <CartesianGrid stroke="#efeeeb" vertical={false} />
+        <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "#e7e6e3" }} />
         <YAxis allowDecimals={false} tick={axis} tickLine={false} axisLine={false} />
-        <Tooltip />
-        <Bar dataKey="mastery" name="Mastery" stackId="q" fill="#2f8f5b" isAnimationActive={false} />
-        <Bar dataKey="doubt" name="Doubt" stackId="q" fill="#d29b37" isAnimationActive={false} />
-        <Bar dataKey="uninformed" name="Uninformed" stackId="q" fill="#8a94a3" isAnimationActive={false} />
-        <Bar dataKey="misinformed" name="Misinformed" stackId="q" fill="#c2453b" isAnimationActive={false} />
+        <Tooltip contentStyle={tooltip} />
+        <Bar dataKey="mastery" name="Mastery" stackId="q" fill="#3a8560" isAnimationActive={false} />
+        <Bar dataKey="doubt" name="Doubt" stackId="q" fill="#c9973f" isAnimationActive={false} />
+        <Bar dataKey="uninformed" name="Uninformed" stackId="q" fill="#9a9ea5" isAnimationActive={false} />
+        <Bar dataKey="misinformed" name="Misinformed" stackId="q" fill="#b5483f" isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );
 }
 
-/** Time taken vs ideal time per question. */
-export function TimeVsIdealChart({ data, height = 240 }: { data: { label: string; taken: number; ideal: number }[]; height?: number }) {
+/** Time taken vs time allowed (or, on older reports, ideal time) per question. */
+export function QuestionTimeChart({ data, referenceName, height = 240 }: { data: { label: string; taken: number; reference: number }[]; referenceName: string; height?: number }) {
   return (
     <ResponsiveContainer width="100%" height={height}>
       <BarChart data={data} margin={{ top: 8, right: 12, bottom: 0, left: -20 }} barGap={2}>
-        <CartesianGrid stroke="#eef1f5" vertical={false} />
-        <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "#e2e7ee" }} />
+        <CartesianGrid stroke="#efeeeb" vertical={false} />
+        <XAxis dataKey="label" tick={axis} tickLine={false} axisLine={{ stroke: "#e7e6e3" }} />
         <YAxis tick={axis} tickLine={false} axisLine={false} unit="s" />
-        <Tooltip formatter={(v) => `${v}s`} />
-        <Legend wrapperStyle={{ fontSize: 12 }} />
-        <Bar dataKey="ideal" name="Ideal time" fill="#c9d3e2" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-        <Bar dataKey="taken" name="Your time" fill="#228b84" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+        <Tooltip contentStyle={tooltip} formatter={(v) => `${v}s`} />
+        <Legend wrapperStyle={{ fontSize: 12 }} formatter={legendText} />
+        <Bar dataKey="reference" name={referenceName} fill="#d3d2ce" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+        <Bar dataKey="taken" name="Your time" fill="#1f6f6a" radius={[3, 3, 0, 0]} isAnimationActive={false} />
       </BarChart>
     </ResponsiveContainer>
   );

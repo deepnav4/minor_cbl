@@ -2,7 +2,7 @@ import express from "express";
 import cors from "cors";
 import { createPdfClient } from "@minor/pdf-client";
 import { syllabusFromImages } from "./syllabus.js";
-import { generateQuiz, topicMaterial, type QuizTopic } from "./study.js";
+import { generateQuiz, topicMaterial, tutorReply, type QuizTopic, type TutorMessage } from "./study.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -76,6 +76,47 @@ app.post("/study/topic", async (req, res) => {
   } catch (err) {
     res.status(502).json({ error: err instanceof Error ? err.message : String(err) });
   }
+});
+
+// POST /study/ask  { subject, topic, notes, messages: [{ role, text, quote? }] } → one JSON object per line:
+// { add } more text · { text } replace everything so far · { done } the finished markdown · { error }
+app.post("/study/ask", async (req, res) => {
+  const b = req.body ?? {};
+  const messages: TutorMessage[] = (Array.isArray(b.messages) ? b.messages : [])
+    .map((m: Record<string, unknown>) => ({
+      role: m?.role === "assistant" ? ("assistant" as const) : ("user" as const),
+      text: str(m?.text).slice(0, 4000),
+      quote: str(m?.quote).slice(0, 700) || undefined,
+    }))
+    .filter((m: TutorMessage) => m.text)
+    .slice(-9); // the question plus the last few turns; free models have small per-minute limits
+  while (messages[0]?.role === "assistant") messages.shift();
+  if (!str(b.subject) || !str(b.topic) || messages.at(-1)?.role !== "user") {
+    res.status(400).json({ error: "subject, topic and a question are required" });
+    return;
+  }
+  const gone = new AbortController();
+  res.on("close", () => gone.abort()); // the student pressed Stop or left: don't keep the model writing
+  res.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+  res.setHeader("Cache-Control", "no-cache");
+  res.flushHeaders();
+  const send = (line: { add: string } | { text: string } | { done: string } | { error: string }) => res.write(`${JSON.stringify(line)}\n`);
+  let sent = "";
+  try {
+    const markdown = await tutorReply(
+      { subject: str(b.subject), topic: str(b.topic), notes: str(b.notes), messages },
+      (text) => {
+        send(text.startsWith(sent) ? { add: text.slice(sent.length) } : { text });
+        sent = text;
+      },
+      gone.signal,
+    );
+    send({ done: markdown });
+  } catch (err) {
+    if (gone.signal.aborted) return;
+    send({ error: err instanceof Error ? err.message : String(err) });
+  }
+  res.end();
 });
 
 // POST /quiz/generate  { subject, topics: [{ id, name, subtopics[], count, notes? }] } → { questions }

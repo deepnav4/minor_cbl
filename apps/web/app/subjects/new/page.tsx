@@ -1,51 +1,80 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { syllabusFromImages } from "@/lib/api";
 import { ensureMaterial } from "@/lib/generate";
 import { addSubject, newId } from "@/lib/store";
 import type { SourceType, SyllabusTree } from "@/lib/types";
 
-const STEPS: Record<SourceType, string[]> = {
-  pdf: [
-    "PDF is sent to the structured-pdf-data service (Docling): markdown, or token-aware chunks for large files",
-    "Chunks are embedded and indexed for retrieval (RAG)",
-    "Study content is generated per topic as paginated markdown",
-    "A question bank is generated for confidence-based quizzes",
-  ],
-  "syllabus-image": [
-    "The syllabus photos are read by a vision model to extract units, topics and subtopics",
-    "Study material is written for each topic, a few at a time; you can start studying as soon as the first topic is ready",
-    "Quizzes are generated when you take them: you choose how many questions",
-  ],
-};
+const NEXT_STEPS = [
+  "The subject name, units and topics are read from your photos.",
+  "Study notes are written for each topic. You can start as soon as the first is ready.",
+  "Quizzes are made when you take them.",
+];
 
 export default function NewSubject() {
   const router = useRouter();
-  const [type, setType] = useState<SourceType>("pdf");
+  const [type, setType] = useState<SourceType>("syllabus-image");
   const [name, setName] = useState("");
   const [files, setFiles] = useState<File[]>([]);
-  const [busy, setBusy] = useState(false);
+  /** What was read from the photos; reading starts as soon as they are chosen. */
+  const [syllabus, setSyllabus] = useState<SyllabusTree | null>(null);
+  const [reading, setReading] = useState(false);
+  const [autoNamed, setAutoNamed] = useState(false);
+  /** Bumped when the photos change, so a slow earlier reply is ignored. */
+  const readId = useRef(0);
+  const nameInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !files.length) return;
+  const reset = () => {
+    readId.current++;
+    setFiles([]);
+    setSyllabus(null);
+    setReading(false);
     setError(null);
+    if (autoNamed) setName("");
+    setAutoNamed(false);
+  };
 
-    let syllabus: SyllabusTree | undefined;
-    if (type === "syllabus-image") {
-      setBusy(true);
-      try {
-        syllabus = await syllabusFromImages(files);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-        setBusy(false);
-        return;
+  const readPhotos = async (photos: File[]) => {
+    const mine = ++readId.current;
+    setSyllabus(null);
+    setError(null);
+    setReading(true);
+    // A name filled in from earlier photos is replaced; one the user typed is kept.
+    if (autoNamed) setName("");
+    setAutoNamed(false);
+    try {
+      const tree = await syllabusFromImages(photos);
+      if (mine !== readId.current) return;
+      setSyllabus(tree);
+      const typed = nameInput.current?.value.trim();
+      if (!typed && tree.subject) {
+        setName(tree.subject);
+        setAutoNamed(true);
       }
+    } catch (err) {
+      if (mine === readId.current) setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      if (mine === readId.current) setReading(false);
     }
+  };
 
+  const chooseFiles = (chosen: File[]) => {
+    if (!chosen.length) return; // the file dialog was cancelled
+    setFiles(chosen);
+    if (type === "syllabus-image") readPhotos(chosen);
+  };
+
+  const photos = type === "syllabus-image";
+  const ready = !!name.trim() && files.length > 0 && (!photos || !!syllabus);
+  const topicCount = syllabus?.units.reduce((n, u) => n + u.topics.length, 0) ?? 0;
+  const detecting = reading && !name;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ready) return;
     const id = newId("s");
     let n = 0;
     const topics = (syllabus?.units ?? []).flatMap((u) => u.topics.map((t) => ({ id: `${id}-t${++n}`, name: t.title })));
@@ -56,7 +85,7 @@ export default function NewSubject() {
       createdAt: new Date().toISOString(),
       status: "pending",
       topics,
-      syllabus,
+      syllabus: syllabus ?? undefined,
       pages: [],
       questions: [],
     });
@@ -65,83 +94,106 @@ export default function NewSubject() {
   };
 
   return (
-    <div style={{ maxWidth: 720, margin: "0 auto" }}>
+    <div className="narrow">
       <div className="page-head">
         <div>
-          <div className="small muted">
+          <div className="crumbs">
             <Link href="/">Dashboard</Link> / Add subject
           </div>
-          <h1 style={{ marginTop: 4 }}>Add a subject</h1>
-          <p>Upload your notes as a PDF, or just a photo of the syllabus.</p>
+          <h1>Add a subject</h1>
+          <p>Start with a photo of your syllabus. Notes and quizzes are made for you.</p>
         </div>
       </div>
 
-      <form className="card stack" onSubmit={submit} style={{ gap: 20 }}>
+      <form className="card stack" onSubmit={submit} style={{ gap: 24 }}>
         <div className="field">
-          <label htmlFor="name">Subject name</label>
-          <input id="name" className="input" placeholder="e.g. Computer Networks" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
-
-        <div className="field">
-          <label>Source</label>
-          <div className="segmented">
-            <button type="button" className={type === "pdf" ? "active" : ""} onClick={() => { setType("pdf"); setFiles([]); setError(null); }}>
-              PDF notes / book
-            </button>
-            <button
-              type="button"
-              className={type === "syllabus-image" ? "active" : ""}
-              onClick={() => { setType("syllabus-image"); setFiles([]); setError(null); }}
-            >
-              Syllabus image
-            </button>
+          <span className="field-label" id="source-label">Create from</span>
+          <div className="segmented" role="group" aria-labelledby="source-label">
+            {(["syllabus-image", "pdf"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                className={type === t ? "active" : ""}
+                aria-pressed={type === t}
+                onClick={() => { if (t !== type) { reset(); setType(t); } }}
+              >
+                {t === "pdf" ? "PDF notes" : "Syllabus photo"}
+              </button>
+            ))}
           </div>
         </div>
 
         <div className="field">
-          <label htmlFor="file">{type === "pdf" ? "PDF file" : "Syllabus image"}</label>
+          <label className="field-label" htmlFor="file">{type === "pdf" ? "PDF file" : "Syllabus photos"}</label>
           <div className="dropzone">
             <input
+              key={type}
               id="file"
               type="file"
               accept={type === "pdf" ? "application/pdf" : "image/*"}
               multiple={type === "syllabus-image"}
-              onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))}
+              onChange={(e) => chooseFiles(Array.from(e.target.files ?? []).slice(0, photos ? 6 : 1))}
             />
-            <div className="small" style={{ marginTop: 8 }}>
-              {files.length
-                ? `Selected: ${files.map((f) => f.name).join(", ")}`
-                : type === "pdf"
-                  ? "Choose a .pdf file"
-                  : "Choose 1–6 photos of the syllabus, in page order"}
+            <div style={{ fontWeight: 500 }}>
+              {files.length ? files.map((f) => f.name).join(", ") : `Choose ${type === "pdf" ? "a file" : "photos"} or drop ${type === "pdf" ? "it" : "them"} here`}
+            </div>
+            <div className="small muted" style={{ marginTop: 4 }}>
+              {files.length ? "Click to choose again" : type === "pdf" ? "One PDF" : "Up to 6 photos, in page order"}
             </div>
           </div>
         </div>
 
-        <div>
-          <div className="stat-label" style={{ marginBottom: 6 }}>What happens next</div>
-          <ol className="small" style={{ margin: 0, paddingLeft: 18 }}>
-            {STEPS[type].map((s) => (
-              <li key={s}>{s}</li>
-            ))}
-          </ol>
+        <div className="field">
+          <label className="field-label" htmlFor="name">Subject name</label>
+          <div className={`name-box ${detecting ? "detecting" : ""}`}>
+            <input
+              ref={nameInput}
+              id="name"
+              className="input"
+              placeholder={detecting ? "" : photos && !syllabus ? "Filled in from your photo, or type it" : "e.g. Computer Networks"}
+              value={name}
+              onChange={(e) => {
+                setName(e.target.value);
+                setAutoNamed(false);
+              }}
+            />
+          </div>
+          <div className="small muted" role="status">
+            {reading
+              ? "Reading your syllabus…"
+              : syllabus
+                ? `${autoNamed ? "Name found in your photo. You can edit it." : syllabus.subject ? "Syllabus read." : "No subject name in the photo, please type it."} ${syllabus.units.length} ${syllabus.units.length === 1 ? "unit" : "units"}, ${topicCount} topics.`
+                : null}
+          </div>
         </div>
+
+        {photos ? (
+          <div className="small muted">
+            <div style={{ marginBottom: 4 }}>What happens next</div>
+            <ol style={{ margin: 0, paddingLeft: 18 }}>
+              {NEXT_STEPS.map((s) => (
+                <li key={s}>{s}</li>
+              ))}
+            </ol>
+          </div>
+        ) : null}
 
         {error ? (
           <div className="banner banner-error small" style={{ margin: 0 }}>
-            <strong>Couldn&apos;t read the syllabus.</strong> {error}
+            <strong>Couldn&apos;t read the syllabus.</strong> {error}{" "}
+            <button type="button" className="btn btn-sm" onClick={() => readPhotos(files)}>Try again</button>
           </div>
         ) : type === "pdf" ? (
-          <div className="banner banner-info small" style={{ margin: 0 }}>
-            PDF processing isn&apos;t connected yet: the subject is created without topics for now.
+          <div className="banner small" style={{ margin: 0 }}>
+            PDF reading isn&apos;t available yet, so this subject will have no topics. Use a syllabus photo to get notes and quizzes.
           </div>
         ) : null}
 
         <div className="row">
           <span className="spacer" />
           <Link href="/" className="btn">Cancel</Link>
-          <button className="btn btn-primary" type="submit" disabled={busy || !name.trim() || !files.length}>
-            {busy ? "Reading syllabus…" : "Create subject"}
+          <button className="btn btn-primary" type="submit" disabled={!ready}>
+            {reading ? "Reading syllabus…" : "Create subject"}
           </button>
         </div>
       </form>

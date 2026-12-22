@@ -1,4 +1,4 @@
-import type { Question, SyllabusTree } from "./types";
+import type { ChatMessage, Question, SyllabusTree } from "./types";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
@@ -13,17 +13,22 @@ async function toDataUrl(file: File): Promise<string> {
   return canvas.toDataURL("image/jpeg", 0.85);
 }
 
-async function post<T>(path: string, payload: unknown): Promise<T> {
-  let res: Response;
+async function send(path: string, payload: unknown, signal?: AbortSignal): Promise<Response> {
   try {
-    res = await fetch(`${API}${path}`, {
+    return await fetch(`${API}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
+      signal,
     });
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     throw new Error(`can't reach the api at ${API}; is it running?`);
   }
+}
+
+async function post<T>(path: string, payload: unknown): Promise<T> {
+  const res = await send(path, payload);
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(body.error ?? `api returned ${res.status}`);
   return body as T;
@@ -42,6 +47,33 @@ export async function topicMaterial(req: {
   siblings: string[];
 }): Promise<string> {
   return (await post<{ markdown: string }>("/study/topic", req)).markdown;
+}
+
+/** Streams the tutor's answer: `onText` gets all the text so far. Resolves with the finished answer. */
+export async function askTutor(
+  req: { subject: string; topic: string; notes: string; messages: ChatMessage[] },
+  onText: (soFar: string) => void,
+  signal: AbortSignal,
+): Promise<string> {
+  const res = await send("/study/ask", req, signal);
+  if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? `api returned ${res.status}`);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let text = "";
+  let rest = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) throw new Error("the connection closed before the answer was finished");
+    rest += value;
+    const lines = rest.split("\n");
+    rest = lines.pop()!;
+    for (const line of lines) {
+      const part = JSON.parse(line) as { add?: string; text?: string; done?: string; error?: string };
+      if (part.error !== undefined) throw new Error(part.error);
+      if (part.done !== undefined) return part.done;
+      text = part.text ?? text + (part.add ?? "");
+    }
+    onText(text);
+  }
 }
 
 export type GeneratedQuestion = Omit<Question, "id">;

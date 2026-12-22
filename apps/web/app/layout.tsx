@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { GenerationRunner } from "@/components/generation-runner";
+import { Nav } from "@/components/nav";
 import "./globals.css";
 
 export const metadata = {
@@ -14,13 +15,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <header className="topbar">
           <div className="topbar-inner">
             <Link href="/" className="brand">
-              Study<span>Sense</span>
+              StudySense
             </Link>
-            <nav className="nav">
-              <Link href="/">Dashboard</Link>
-              <Link href="/subjects/new">Add subject</Link>
-              <Link href="/about">How it works</Link>
-            </nav>
+            <Nav />
           </div>
         </header>
         <main className="container">{children}</main>

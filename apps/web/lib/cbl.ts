@@ -23,6 +23,14 @@ export function idealTimeSec(q: Question): number {
 }
 
 /**
+ * Time allowed on the question's own timer: twice the ideal time, longer for students with a slower pace,
+ * rounded up to 5 s. Twice the ideal leaves room for slow answers to still read as Low confidence.
+ */
+export function timeLimitFor(q: Question, pace = 1): number {
+  return Math.max(20, Math.ceil((idealTimeSec(q) * 2 * Math.max(1, pace)) / 5) * 5);
+}
+
+/**
  * The student's personal pace: median of (time / ideal) over their previous CORRECT answers,
  * clamped to [0.7, 1.5]. Slow-but-sure readers aren't marked unconfident for being slow readers.
  * Needs at least 5 samples, otherwise 1.
@@ -90,6 +98,7 @@ export function scoreResponse(
   timeSec: number,
   switches: number,
   pace = 1,
+  timer: { limitSec?: number; timedOut?: boolean } = {},
 ): Response {
   const correct = chosen !== null && chosen === q.answer;
   const idealSec = idealTimeSec(q);
@@ -102,6 +111,7 @@ export function scoreResponse(
     correct,
     timeSec,
     idealSec,
+    ...timer,
     switches,
     confidenceScore: inferred ? inferred.score : null,
     confidence,

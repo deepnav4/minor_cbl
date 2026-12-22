@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
-import { notFound, useRouter } from "next/navigation";
+import { notFound } from "next/navigation";
 import { use, useState } from "react";
 import { ProficiencyChart, QuadrantTrendChart } from "@/components/charts";
 import { DeleteSubject } from "@/components/delete-subject";
-import { formatDate, Loading, ProgressBar, QuadrantBar, QuadrantLegend } from "@/components/ui";
+import { formatDate, Loading, Meter, ProgressBar, QuadrantBar, QuadrantLegend, Stat, StatStrip } from "@/components/ui";
 import { formatDuration, subjectProficiency, topicStandings } from "@/lib/cbl";
 import { ensureMaterial } from "@/lib/generate";
 import { useStore } from "@/lib/store";
@@ -19,7 +19,6 @@ export default function SubjectDashboard({
   const { id } = use(params);
   const { thanks } = use(searchParams);
   const state = useStore();
-  const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   if (deleting) return null;
   if (!state) return <Loading />;
@@ -76,12 +75,12 @@ export default function SubjectDashboard({
         </div>
       ) : null}
 
-      <div className="page-head subject-head">
+      <div className="page-head">
         <div>
-          <div className="small muted">
+          <div className="crumbs">
             <Link href="/">Dashboard</Link> / {subject.name}
           </div>
-          <h1 style={{ marginTop: 4 }}>{subject.name}</h1>
+          <h1>{subject.name}</h1>
           <p className="small" title={subject.source.filename}>
             From {subject.source.type === "pdf" ? "PDF" : "syllabus image"} · {subject.syllabus ? `${tree.units.length} units · ` : ""}
             {subject.topics.length} topics · added{" "}
@@ -100,10 +99,10 @@ export default function SubjectDashboard({
             )}
             {canQuiz ? (
               <Link href={`/subjects/${id}/quiz`} className="btn btn-primary">
-                {ranked ? "Take a quiz" : "Take diagnostic test"}
+                {ranked ? "Take a quiz" : "Take first test"}
               </Link>
             ) : (
-              <button className="btn btn-primary" disabled>Take diagnostic test</button>
+              <button className="btn btn-primary" disabled>Take first test</button>
             )}
           </div>
           {!canStudy && generatingMaterial ? <span className="small muted">Study opens as soon as the first topic is ready</span> : null}
@@ -112,7 +111,7 @@ export default function SubjectDashboard({
 
       {generatingMaterial ? (
         <div className="card gen-strip">
-          <div className="row" style={{ justifyContent: "space-between" }}>
+          <div className="row between">
             <span>
               <strong>{writing.size ? "Writing study material" : failedCount ? "Study material paused" : "Preparing study material"}</strong>
               <span className="muted"> · {pageTopics.size} of {subject.topics.length} topics ready</span>
@@ -140,28 +139,12 @@ export default function SubjectDashboard({
         </div>
       ) : null}
 
-      <div className="card stat-strip">
-        <div>
-          <div className="stat-label">Proficiency</div>
-          <div className="stat-value">{proficiency === null ? "—" : `${proficiency}%`}</div>
-          <div className="stat-sub">{ranked ? "mean of tested topics" : "not ranked yet"}</div>
-        </div>
-        <div>
-          <div className="stat-label">Study progress</div>
-          <div className="stat-value">{studyPct}%</div>
-          <div className="stat-sub">{studiedIds.length} of {subject.pages.length} pages</div>
-        </div>
-        <div>
-          <div className="stat-label">Quizzes taken</div>
-          <div className="stat-value">{reports.length}</div>
-          <div className="stat-sub">{latest ? `last on ${formatDate(latest.createdAt)}` : "none yet"}</div>
-        </div>
-        <div>
-          <div className="stat-label">Misinformed</div>
-          <div className="stat-value">{latest ? latest.quadrants.misinformed : "—"}</div>
-          <div className="stat-sub">confidently wrong, latest quiz</div>
-        </div>
-      </div>
+      <StatStrip>
+        <Stat label="Proficiency" value={proficiency === null ? "—" : `${proficiency}%`} sub={ranked ? "average of tested topics" : "not tested yet"} />
+        <Stat label="Studied" value={`${studyPct}%`} sub={`${studiedIds.length} of ${subject.pages.length} pages`} />
+        <Stat label="Quizzes taken" value={reports.length} sub={latest ? `last on ${formatDate(latest.createdAt)}` : "none yet"} />
+        <Stat label="Misconceptions" value={latest ? latest.quadrants.misinformed : "—"} sub="confident but wrong, latest quiz" />
+      </StatStrip>
 
       <div className={`subject-panes ${generatingMaterial ? "with-gen" : ""}`}>
         <div className="card pane">
@@ -207,8 +190,8 @@ export default function SubjectDashboard({
               <h2>Topic rankings</h2>
               <p>
                 {ranked
-                  ? "Weak and confidently-wrong topics first"
-                  : "Take one diagnostic test to rank your topics"}
+                  ? "Weakest topics first"
+                  : "Take the first test to rank your topics"}
               </p>
             </div>
             {ranked ? <QuadrantLegend /> : null}
@@ -219,9 +202,9 @@ export default function SubjectDashboard({
                 <tr>
                   <th style={{ width: 36 }}>#</th>
                   <th>Topic</th>
-                  <th style={{ width: "24%" }}>Proficiency</th>
-                  <th style={{ width: "18%" }}>Last result</th>
-                  <th style={{ width: 130 }}>Status</th>
+                  <th style={{ width: "22%" }}>Proficiency</th>
+                  <th style={{ width: "17%" }}>Last result</th>
+                  <th style={{ width: 126 }}>Status</th>
                 </tr>
               </thead>
               <tbody>
@@ -234,18 +217,15 @@ export default function SubjectDashboard({
                     </td>
                     <td>
                       {t.proficiency === null ? (
-                        <span className="muted small">Not tested</span>
+                        <span className="muted">—</span>
                       ) : (
-                        <div className="row" style={{ flexWrap: "nowrap" }}>
-                          <div style={{ flex: 1 }}><ProgressBar value={t.proficiency} /></div>
-                          <span className="small" style={{ width: 36, textAlign: "right" }}>{t.proficiency}%</span>
-                        </div>
+                        <Meter value={t.proficiency} />
                       )}
                     </td>
                     <td>{t.latest ? <QuadrantBar counts={t.latest.quadrants} /> : <span className="muted small">—</span>}</td>
                     <td>
                       {t.proficiency === null ? (
-                        <span className="badge">Untested</span>
+                        <span className="badge">Not tested</span>
                       ) : t.latest && t.latest.quadrants.misinformed > 0 ? (
                         <span className="badge q-misinformed">Fix misconceptions</span>
                       ) : t.proficiency >= 80 ? (
@@ -265,18 +245,18 @@ export default function SubjectDashboard({
       </div>
 
       {ranked ? (
-        <div className="grid grid-2" style={{ marginBottom: 16 }}>
+        <div className="grid grid-2" style={{ marginBottom: 20 }}>
           <div className="card">
             <div className="card-head">
               <div>
                 <h2>Improvement</h2>
-                <p>Proficiency vs plain accuracy per quiz</p>
+                <p>Proficiency and plain accuracy per quiz</p>
               </div>
             </div>
             <ProficiencyChart
               data={trend}
               series={[
-                { key: "proficiency", name: "Proficiency (confidence-weighted)" },
+                { key: "proficiency", name: "Proficiency" },
                 { key: "accuracy", name: "Accuracy" },
               ]}
             />
@@ -285,7 +265,7 @@ export default function SubjectDashboard({
             <div className="card-head">
               <div>
                 <h2>Knowledge quadrants</h2>
-                <p>How your answers moved between quadrants</p>
+                <p>Your answers in each quiz, by type</p>
               </div>
             </div>
             <QuadrantTrendChart data={quadTrend} />
@@ -297,8 +277,8 @@ export default function SubjectDashboard({
         <div className="card">
           <div className="card-head">
             <div>
-              <h2>Evaluation reports</h2>
-              <p>Click a report to see every answer</p>
+              <h2>Reports</h2>
+              <p>Open one to review every answer</p>
             </div>
           </div>
           {reports.length ? (
@@ -313,11 +293,11 @@ export default function SubjectDashboard({
               </thead>
               <tbody>
                 {[...reports].reverse().map((r) => (
-                  <tr key={r.id} onClick={() => router.push(`/reports/${r.id}`)}>
-                    <td>{formatDate(r.createdAt)}</td>
-                    <td><span className="badge">{r.kind === "diagnostic" ? "Diagnostic" : "Practice"}</span></td>
+                  <tr key={r.id}>
+                    <td><Link href={`/reports/${r.id}`}>{formatDate(r.createdAt)}</Link></td>
+                    <td className="muted">{r.kind === "diagnostic" ? "Diagnostic" : "Practice"}</td>
                     <td><strong>{r.proficiency}%</strong></td>
-                    <td className="small">{formatDuration(r.totalTimeSec)}</td>
+                    <td>{formatDuration(r.totalTimeSec)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -335,9 +315,9 @@ export default function SubjectDashboard({
             {canStudy ? <Link href={`/subjects/${id}/study`} className="small">Open study →</Link> : null}
           </div>
           {leftToStudy.length ? (
-            <ul style={{ margin: 0, paddingLeft: 18 }}>
+            <ul className="plain-list">
               {leftToStudy.map((t) => (
-                <li key={t.id}>{t.name}</li>
+                <li key={t.id}><Link href={`/subjects/${id}/study?topic=${t.id}`}>{t.name}</Link></li>
               ))}
             </ul>
           ) : (

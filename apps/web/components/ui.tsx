@@ -1,4 +1,4 @@
-import { QUADRANT_INFO, QUADRANTS } from "@/lib/cbl";
+import { formatDuration, QUADRANT_INFO, QUADRANTS } from "@/lib/cbl";
 import type { Quadrant } from "@/lib/types";
 
 export function ProgressBar({ value, color }: { value: number; color?: string }) {
@@ -28,10 +28,10 @@ export function QuadrantBar({ counts }: { counts: Record<Quadrant, number> }) {
 
 export function QuadrantLegend() {
   return (
-    <div className="row small muted" style={{ gap: 14 }}>
+    <div className="row small muted" style={{ gap: 16 }}>
       {QUADRANTS.map((q) => (
-        <span key={q} className="row" style={{ gap: 6 }}>
-          <span style={{ width: 10, height: 10, borderRadius: 3, background: `var(--${q})` }} />
+        <span key={q} className="row" style={{ gap: 6 }} title={QUADRANT_INFO[q].hint}>
+          <span className={`dot q-${q}`} />
           {QUADRANT_INFO[q].label}
         </span>
       ))}
@@ -39,12 +39,15 @@ export function QuadrantLegend() {
   );
 }
 
-/** 2×2 knowledge-quadrant matrix: correctness × confidence. */
-export function QuadrantMatrix({ counts }: { counts: Record<Quadrant, number> }) {
+/** 2×2 knowledge-quadrant matrix: correctness × confidence. Without counts it only explains the quadrants. */
+export function QuadrantMatrix({ counts }: { counts?: Record<Quadrant, number> }) {
   const cell = (q: Quadrant) => (
-    <div className={`cell q-${q}`}>
-      <div className="n">{counts[q]}</div>
-      <div className="l">{QUADRANT_INFO[q].label}</div>
+    <div className="cell">
+      {counts ? <div className="n">{counts[q]}</div> : null}
+      <div className="l">
+        <span className={`dot q-${q}`} />
+        {QUADRANT_INFO[q].label}
+      </div>
       <div className="h">{QUADRANT_INFO[q].hint}</div>
     </div>
   );
@@ -53,22 +56,57 @@ export function QuadrantMatrix({ counts }: { counts: Record<Quadrant, number> })
       <div />
       <div className="axis">Confident</div>
       <div className="axis">Not confident</div>
-      <div className="axis" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>Correct</div>
+      <div className="axis axis-y">Correct</div>
       {cell("mastery")}
       {cell("doubt")}
-      <div className="axis" style={{ writingMode: "vertical-rl", transform: "rotate(180deg)" }}>Incorrect</div>
+      <div className="axis axis-y">Incorrect</div>
       {cell("misinformed")}
       {cell("uninformed")}
     </div>
   );
 }
 
+/** One card holding a row of <Stat>s. */
+export function StatStrip({ children }: { children: React.ReactNode }) {
+  return <div className="card stat-strip">{children}</div>;
+}
+
 export function Stat({ label, value, sub }: { label: string; value: React.ReactNode; sub?: React.ReactNode }) {
   return (
-    <div className="card">
+    <div>
       <div className="stat-label">{label}</div>
       <div className="stat-value">{value}</div>
       {sub ? <div className="stat-sub">{sub}</div> : null}
+    </div>
+  );
+}
+
+/** Progress bar with its percentage beside it. */
+export function Meter({ value }: { value: number }) {
+  return (
+    <div className="meter">
+      <ProgressBar value={value} />
+      <span>{value}%</span>
+    </div>
+  );
+}
+
+/** Time taken on one question: the bar is the time allowed, the tick is the ideal time. */
+export function TimeBar({ taken, ideal, limit, timedOut }: { taken: number; ideal: number; limit?: number; timedOut?: boolean }) {
+  const full = limit ?? Math.max(taken, ideal * 2);
+  return (
+    <div className="time-bar small">
+      <div className="track" aria-hidden>
+        <div className="fill" style={{ width: `${Math.min(100, (taken / full) * 100)}%` }} />
+        <div className="tick" style={{ left: `${Math.min(100, (ideal / full) * 100)}%` }} />
+      </div>
+      <span>
+        <strong>{formatDuration(taken)}</strong>
+        <span className="muted">
+          {limit ? ` of ${formatDuration(limit)}` : ""} · ideal {formatDuration(ideal)}
+        </span>
+        {timedOut ? <span className="bad"> · time ran out</span> : null}
+      </span>
     </div>
   );
 }

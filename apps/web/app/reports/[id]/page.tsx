@@ -1,15 +1,27 @@
 "use client";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { use } from "react";
-import { TimeVsIdealChart } from "@/components/charts";
-import { formatDate, Loading, ProgressBar, QuadrantBadge, QuadrantBar, QuadrantMatrix, Stat } from "@/components/ui";
+import { use, useState } from "react";
+import { QuestionTimeChart } from "@/components/charts";
+import { formatDate, Loading, Meter, QuadrantBadge, QuadrantBar, QuadrantMatrix, Stat, StatStrip, TimeBar } from "@/components/ui";
 import { CONFIDENCE_LABELS, formatDuration } from "@/lib/cbl";
+import { byDifficulty, earlierReports, nextSteps, summary, timing, topicRows } from "@/lib/insights";
 import { useStore } from "@/lib/store";
+import type { Response } from "@/lib/types";
+
+const FILTERS: { key: string; label: string; test: (r: Response) => boolean }[] = [
+  { key: "all", label: "All", test: () => true },
+  { key: "wrong", label: "Wrong", test: (r) => !r.correct },
+  { key: "slow", label: "Over ideal time", test: (r) => r.timeSec > r.idealSec },
+];
+
+const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+const duration = (sec: number | null) => (sec === null ? "—" : formatDuration(sec));
 
 export default function ReportDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const state = useStore();
+  const [filter, setFilter] = useState("all");
   if (!state) return <Loading />;
 
   const report = state.reports.find((r) => r.id === id);
@@ -17,96 +29,114 @@ export default function ReportDetail({ params }: { params: Promise<{ id: string 
   const subject = state.subjects.find((s) => s.id === report.subjectId);
   if (!subject) notFound();
 
+  const questions = new Map(subject.questions.map((q) => [q.id, q]));
   const topicName = (tid: string) => subject.topics.find((t) => t.id === tid)?.name ?? tid;
-  const question = (qid: string) => subject.questions.find((q) => q.id === qid);
-  const avgTime = report.responses.length ? report.totalTimeSec / report.responses.length : 0;
-  const idealTotal = report.responses.reduce((s, r) => s + r.idealSec, 0);
-  const timeData = report.responses.map((r, i) => ({ label: `Q${i + 1}`, taken: r.timeSec, ideal: r.idealSec }));
-  const sortedTopics = [...report.topics].sort((a, b) => b.proficiency - a.proficiency);
-  const strong = sortedTopics.filter((t) => t.proficiency >= 70);
-  const weak = sortedTopics.filter((t) => t.proficiency < 40 || t.quadrants.misinformed > 0);
+  const hasNotes = (tid: string) => subject.pages.some((p) => p.topicId === tid);
+  const earlier = earlierReports(report, state.reports);
+  const previous = earlier.at(-1);
+  const change = previous ? report.proficiency - previous.proficiency : null;
+  const time = timing(report);
+  const difficulty = byDifficulty(report, questions);
+  // Reports from before per-question timers have no limit; compare those with the ideal time.
+  const timed = report.responses.every((r) => r.limitSec);
+  const timeData = report.responses.map((r, i) => ({ label: `Q${i + 1}`, taken: r.timeSec, reference: r.limitSec ?? r.idealSec }));
+  const shown = report.responses.map((r, i) => ({ r, n: i + 1 })).filter(({ r }) => FILTERS.find((f) => f.key === filter)!.test(r));
 
   return (
     <>
       <div className="page-head">
         <div>
-          <div className="small muted">
+          <div className="crumbs">
             <Link href="/">Dashboard</Link> / <Link href={`/subjects/${subject.id}`}>{subject.name}</Link> / Report
           </div>
-          <h1 style={{ marginTop: 4 }}>
-            {report.kind === "diagnostic" ? "Diagnostic" : "Practice"} report: {subject.name}
-          </h1>
+          <h1>{report.kind === "diagnostic" ? "Diagnostic" : "Practice"} report</h1>
           <p>
-            {formatDate(report.createdAt)} · {report.responses.length} questions · time limit {formatDuration(report.timeLimitSec)}
+            {subject.name} · {formatDate(report.createdAt)} · {report.responses.length} questions
           </p>
         </div>
         <Link href={`/subjects/${subject.id}/quiz`} className="btn btn-primary">
-          Take the next quiz
+          Take next quiz
         </Link>
       </div>
 
-      <div className="grid grid-4" style={{ marginBottom: 16 }}>
-        <Stat label="Proficiency" value={`${report.proficiency}%`} sub={`${report.marks} / ${report.maxMarks} certainty-based marks`} />
-        <Stat label="Accuracy" value={`${report.accuracy}%`} sub="ignores confidence" />
+      <StatStrip>
+        <Stat
+          label="Proficiency"
+          value={`${report.proficiency}%`}
+          sub={change === null ? "first test" : change === 0 ? "same as last quiz" : `${signed(change)} since last quiz`}
+        />
+        <Stat
+          label="Accuracy"
+          value={`${report.accuracy}%`}
+          sub={`${report.responses.filter((r) => r.correct).length} of ${report.responses.length} correct`}
+        />
+        <Stat label="Marks" value={signed(report.marks).replace("+", "")} sub={`out of ${report.maxMarks}`} />
         <Stat
           label="Time taken"
           value={formatDuration(report.totalTimeSec)}
-          sub={`ideal ${formatDuration(idealTotal)} · avg ${formatDuration(avgTime)} per question`}
+          sub={timed ? `of ${formatDuration(report.timeLimitSec)} allowed` : `${formatDuration(time.average)} per question`}
         />
-        <Stat label="Confidently wrong" value={report.quadrants.misinformed} sub="fast but wrong: misconceptions to fix first" />
-      </div>
+      </StatStrip>
 
-      <div className="grid grid-2" style={{ marginBottom: 16 }}>
+      <div className="grid grid-2 section">
+        <div className="card">
+          <div className="card-head">
+            <h2>Summary</h2>
+          </div>
+          <p style={{ margin: 0 }}>{summary(report, previous).join(" ")}</p>
+          <h3 style={{ margin: "24px 0 4px" }}>What to do next</h3>
+          <ol className="steps">
+            {nextSteps(report).map((s) => (
+              <li key={s.title}>
+                <strong>{s.title}</strong>
+                <div className="small muted">{s.detail}</div>
+                {s.topicIds.length ? (
+                  <div className="small">
+                    {s.topicIds.map((t, i) => (
+                      <span key={t}>
+                        {i ? " · " : ""}
+                        {hasNotes(t) ? <Link href={`/subjects/${subject.id}/study?topic=${t}`}>{topicName(t)}</Link> : topicName(t)}
+                      </span>
+                    ))}
+                  </div>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </div>
         <div className="card">
           <div className="card-head">
             <div>
               <h2>Knowledge quadrants</h2>
-              <p>Correctness × inferred confidence for every answer</p>
+              <p>Your answers by correctness and confidence</p>
             </div>
           </div>
           <QuadrantMatrix counts={report.quadrants} />
         </div>
-        <div className="card">
-          <div className="card-head">
-            <div>
-              <h2>Summary</h2>
-              <p>What this quiz says about you</p>
-            </div>
-          </div>
-          <div className="stack small" style={{ gap: 12 }}>
-            <div>
-              <strong className="ok">Good topics</strong>
-              <div>{strong.length ? strong.map((t) => topicName(t.topicId)).join(", ") : "None yet. Keep going."}</div>
-            </div>
-            <div>
-              <strong className="bad">Needs attention</strong>
-              <div>{weak.length ? weak.map((t) => topicName(t.topicId)).join(", ") : "Nothing urgent."}</div>
-            </div>
-            <div>
-              <strong>Next quiz will focus on</strong>
-              <div className="muted">
-                Questions you answered quickly but wrongly (misconceptions), then the ones you were unsure about and missed, then the correct
-                but slow ones. A few mastered questions are re-checked for retention.
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card section">
         <div className="card-head">
           <div>
-            <h2>Time vs ideal time</h2>
-            <p>Confidence is inferred from this: within the ideal time reads as High, well over it as Low</p>
+            <h2>Time per question</h2>
+            <p>{timed ? "Time you took against the time allowed" : "Time you took against the ideal time"}</p>
           </div>
         </div>
-        <TimeVsIdealChart data={timeData} />
+        <QuestionTimeChart data={timeData} referenceName={timed ? "Time allowed" : "Ideal time"} />
+        <div className="facts">
+          <Stat label="Average" value={formatDuration(time.average)} sub={`ideal ${formatDuration(time.averageIdeal)}`} />
+          <Stat label="When correct" value={duration(time.whenCorrect)} sub="average" />
+          <Stat label="When wrong" value={duration(time.whenWrong)} sub="average" />
+          <Stat label="Within ideal time" value={`${time.withinIdeal} of ${report.responses.length}`} sub="questions" />
+          <Stat label="Ran out of time" value={timed ? time.timedOut : "—"} sub="questions" />
+        </div>
       </div>
 
-      <div className="card" style={{ marginBottom: 16 }}>
+      <div className="card section">
         <div className="card-head">
           <div>
             <h2>By topic</h2>
+            <p>Weakest first</p>
           </div>
         </div>
         <div className="table-wrap">
@@ -115,22 +145,21 @@ export default function ReportDetail({ params }: { params: Promise<{ id: string 
               <tr>
                 <th>Topic</th>
                 <th>Correct</th>
-                <th style={{ width: "24%" }}>Proficiency</th>
-                <th style={{ width: "24%" }}>Quadrants</th>
+                <th>Avg time</th>
+                <th style={{ width: "20%" }}>Proficiency</th>
+                <th>Change</th>
+                <th style={{ width: "16%" }}>Answers</th>
                 <th>Verdict</th>
               </tr>
             </thead>
             <tbody>
-              {sortedTopics.map((t) => (
+              {topicRows(report, earlier, subject).map((t) => (
                 <tr key={t.topicId}>
-                  <td><strong>{topicName(t.topicId)}</strong></td>
-                  <td>{t.correct} / {t.questions}</td>
-                  <td>
-                    <div className="row" style={{ flexWrap: "nowrap" }}>
-                      <div style={{ flex: 1 }}><ProgressBar value={t.proficiency} /></div>
-                      <span className="small" style={{ width: 36, textAlign: "right" }}>{t.proficiency}%</span>
-                    </div>
-                  </td>
+                  <td><strong>{t.name}</strong></td>
+                  <td>{t.correct} of {t.questions}</td>
+                  <td>{formatDuration(t.avgTime)}</td>
+                  <td><Meter value={t.proficiency} /></td>
+                  <td className={t.change ? (t.change > 0 ? "ok" : "bad") : "muted"}>{t.change === null ? "New" : signed(t.change)}</td>
                   <td><QuadrantBar counts={t.quadrants} /></td>
                   <td>
                     {t.quadrants.misinformed > 0 ? (
@@ -150,44 +179,82 @@ export default function ReportDetail({ params }: { params: Promise<{ id: string 
         </div>
       </div>
 
+      {difficulty.length > 1 ? (
+        <div className="card section">
+          <div className="card-head">
+            <div>
+              <h2>By question type</h2>
+              <p>How you did on facts, concepts and problems</p>
+            </div>
+          </div>
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Correct</th>
+                <th>Avg time</th>
+                <th style={{ width: "40%" }}>Accuracy</th>
+              </tr>
+            </thead>
+            <tbody>
+              {difficulty.map((d) => (
+                <tr key={d.label}>
+                  <td><strong>{d.label}</strong></td>
+                  <td>{d.correct} of {d.total}</td>
+                  <td>{formatDuration(d.avgTime)}</td>
+                  <td><Meter value={Math.round((d.correct / d.total) * 100)} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+
       <div className="card">
         <div className="card-head">
           <div>
             <h2>Question review</h2>
-            <p>Every answer with your time, the ideal time and the inferred confidence</p>
+            <p>Every answer, with its timing and explanation</p>
+          </div>
+          <div className="segmented" role="group" aria-label="Filter questions">
+            {FILTERS.map((f) => (
+              <button key={f.key} type="button" className={filter === f.key ? "active" : ""} aria-pressed={filter === f.key} onClick={() => setFilter(f.key)}>
+                {f.label} <span className="muted">{report.responses.filter(f.test).length}</span>
+              </button>
+            ))}
           </div>
         </div>
-        {report.responses.map((r, i) => {
-          const q = question(r.questionId);
+        {shown.length ? null : <div className="empty">No questions here.</div>}
+        {shown.map(({ r, n }) => {
+          const q = questions.get(r.questionId);
           if (!q) return null;
           return (
-            <div key={r.questionId + i} className="review-item">
-              <div className="row" style={{ alignItems: "flex-start", flexWrap: "nowrap" }}>
-                <span className="muted small" style={{ width: 26, flex: "none", paddingTop: 2 }}>{i + 1}.</span>
-                <div style={{ flex: 1 }}>
-                  <div className="row" style={{ justifyContent: "space-between", flexWrap: "nowrap", alignItems: "flex-start" }}>
-                    <strong>{q.prompt}</strong>
-                    <QuadrantBadge q={r.quadrant} />
-                  </div>
-                  <div className="answer-line">
-                    Your answer:{" "}
-                    <span className={r.correct ? "ok" : "bad"}>
-                      {r.chosen === null ? "Not answered" : q.options[r.chosen]} {r.correct ? "✓" : "✗"}
-                    </span>
-                    {!r.correct ? (
-                      <>
-                        {" "}· Correct: <span className="ok">{q.options[q.answer]}</span>
-                      </>
-                    ) : null}
-                  </div>
-                  <div className="answer-line muted small">
-                    {topicName(q.topicId)} · Time {formatDuration(r.timeSec)} (ideal {formatDuration(r.idealSec)}) ·{" "}
-                    {r.switches ? `changed answer ${r.switches}× · ` : ""}
-                    Confidence: {r.confidence ? `${CONFIDENCE_LABELS[r.confidence]} (${Math.round((r.confidenceScore ?? 0) * 100)}%)` : "—"} ·{" "}
-                    {r.marks > 0 ? `+${r.marks}` : r.marks} marks
-                  </div>
-                  <div className="answer-line small" style={{ marginTop: 6 }}>{q.explanation}</div>
+            <div key={n} className="review-item">
+              <span className="num">{n}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div className="row between" style={{ alignItems: "flex-start", flexWrap: "nowrap", gap: 20 }}>
+                  <strong>{q.prompt}</strong>
+                  <QuadrantBadge q={r.quadrant} />
                 </div>
+                <div className="answer-line">
+                  Your answer:{" "}
+                  <span className={r.correct ? "ok" : "bad"}>
+                    {r.chosen === null ? "Not answered" : q.options[r.chosen]} {r.correct ? "✓" : "✗"}
+                  </span>
+                  {!r.correct ? (
+                    <>
+                      {" "}· Correct: <span className="ok">{q.options[q.answer]}</span>
+                    </>
+                  ) : null}
+                </div>
+                <TimeBar taken={r.timeSec} ideal={r.idealSec} limit={r.limitSec} timedOut={r.timedOut} />
+                <div className="answer-line muted small">
+                  {topicName(q.topicId)} ·{" "}
+                  {r.confidence ? `${CONFIDENCE_LABELS[r.confidence]} confidence (${Math.round((r.confidenceScore ?? 0) * 100)}%)` : "No answer"} ·{" "}
+                  {r.switches ? `changed answer ${r.switches}× · ` : ""}
+                  {signed(r.marks)} marks
+                </div>
+                <div className="answer-line">{q.explanation}</div>
               </div>
             </div>
           );

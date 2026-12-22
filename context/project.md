@@ -1,7 +1,7 @@
 # Project overview
 
 - **Name:** minor (college minor project)
-- **Location:** `~/Desktop/minor` (not a git repo yet)
+- **Location:** `~/Desktop/minor` (git; GitHub remote `deepnav4/minor_cbl`)
 - **Type:** Turborepo monorepo (npm workspaces, `turbo` 2.x)
 - **Created:** 2026-11-24
 - **App name:** **StudySense** (renamed from "ConfidenceLearn" on 2026-11-24)
@@ -13,8 +13,8 @@
 ## Structure
 | Path | Purpose |
 |---|---|
-| `apps/web` | Frontend: Next.js 16 (App Router, TS, recharts, react-markdown), port 3000 |
-| `apps/api` | Backend — Express 5 + TS (run via `tsx`), port 4000 |
+| `apps/web` | Frontend: Next.js 16 (App Router, TS, recharts, react-markdown, mermaid), port 3000 |
+| `apps/api` | Backend: Express 5 + TS (run via `tsx`), port 4000. AI calls (`llm.ts`), tesseract.js for local photo text |
 | `packages/pdf-client` | Client for the structured-pdf-data microservice |
 | `packages/config` | Shared `tsconfig.base.json` |
 | `context/` | This folder — recoverable project context |
@@ -28,7 +28,9 @@
 - [x] Stacks chosen: Next.js (web) + Express (api); deps installed
 - [x] `@minor/pdf-client` implemented (health, getMarkdown, getChunks, processDocument)
 - [x] API routes: `GET /health`, `GET /pdf/health`, `GET /pdf/process?source=` (verified against live service)
-- [ ] Web UI calls the API (web still runs on mock data via `lib/store.ts`; the API is used only by the PDF proxy routes)
+- [x] Web UI calls the API for syllabus reading, study notes, quizzes and the AI tutor (data itself still lives in the browser via `lib/store.ts`)
+- [x] AI: free services with automatic switching (Gemini, Groq, OpenRouter free models)
+- [x] Study notes with diagrams, charts and a streaming AI tutor; per-question timers; detailed reports (2026-12-23)
 - [x] Product idea defined (see architecture.md)
 - [x] Phase 1: full frontend on mock data. Screens: dashboard, add subject, subject dashboard, study reader, full-screen quiz, report, how-it-works
   - Data layer: `apps/web/lib/store.ts` (seed data from `lib/mock.ts` plus localStorage key `studysense-v2`). This is the one module phase 2 swaps for api calls.
@@ -38,7 +40,7 @@
   - Front page: the heading is only "Confidence-Based Adaptive Learning with Iterative RAG" (the user asked to drop STUDYSENSE there); supervisor Dr. Nisha Chaurasia, Department of Information Technology; **no date**
   - Last slide: only "Thank you" + logo ("Questions?" removed on request)
   - Tools: `utils/preview_deck.py` (PNG previews + overflow check, no PowerPoint needed), `utils/capture_screens.sh` (re-shoot app screenshots)
-- [ ] Phase 2: Postgres + Prisma (+ pgvector for RAG), LLM provider (undecided), wire up the api
+- [ ] Phase 2: iterative RAG using past mistakes, PDF upload, Postgres + Prisma, login. Ordered list in `handoff.md`
 
 ## Commands (from repo root)
 - `npm run dev` — run web + api together
@@ -49,5 +51,7 @@
 ## Environment
 - Root `.env` (copy of `.env.example`), loaded by the api:
   - `PDF_SERVICE_URL` → structured-pdf-data base URL
+  - `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`: free AI keys, at least one needed
+  - `LLM_ALLOW_PAID` (default false) and `OPENROUTER_MODEL`: paid fallback
   - `PORT` (optional, default 4000)
 - `NEXT_PUBLIC_API_URL` for web (default http://localhost:4000)

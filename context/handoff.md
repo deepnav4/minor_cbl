@@ -1,44 +1,97 @@
-# Handoff — state at end of the first build session (2026-11-24)
+# Handoff: current state (last updated 2026-12-23)
 
-The original chat was deleted. This file plus the rest of `context/` is everything you need.
+Start here. This file plus the rest of `context/` is everything needed to continue; old chats may be deleted.
 
-## What exists right now
+## Where things stand
+The whole student flow works end to end: **syllabus photo → topic tree → AI study notes (with diagrams, charts and an AI tutor) → timed quiz → detailed report → next quiz aimed at weak topics.** AI runs on free online services. All data is in the browser (no database, no login).
+
+⚠️ **Nothing from 2026-12-23 is committed yet** (UI cleanup, timers, reports, visuals, free AI, tutor). Last commit: `2a334a5`. Commit first when resuming; don't commit without the user's go-ahead.
+
 | Thing | Where | State |
 |---|---|---|
-| Monorepo | `~/Desktop/minor` | Turborepo + npm workspaces; deps installed; **not a git repo yet** (nothing committed) |
-| Web app (StudySense) | `apps/web` | Next.js 16, all screens working on **mock data** (no backend calls yet). Verified in the browser: dashboard, subject page, study reader, full-screen quiz → report → redirect with thanks |
-| API | `apps/api` | Express 5: `/health`, `/pdf/health`, `/pdf/process?source=` → proxies the live PDF microservice (verified) |
-| PDF client | `packages/pdf-client` | Typed fetch client for structured-pdf-data |
-| PDF microservice | `~/Desktop/structured-pdf-data` (separate repo) | Live at https://nvdp4-structured-pdf-data.hf.space, see `structured-pdf-data.md` |
-| Report | `utils/project-report.tex` | Full report (≈1,340 lines), NIT Jalandhar format. **Never compiled**: no LaTeX on this Mac, so use Overleaf (upload the .tex + `utils/assets/nitj-logo.png`) |
-| Deck | `utils/presentation.pptx` | 17 slides, minimalist; built by `utils/build_presentation.py` |
-| Example docs (format reference) | `example_docs/` | NIT Jalandhar B.Tech research report PDF + "Fine-Grained Hate Speech" pptx the user wants us to match |
+| Monorepo | `~/Desktop/minor` | Turborepo + npm workspaces; git, GitHub remote `deepnav4/minor_cbl` |
+| Web app | `apps/web` | Next.js 16. Demo subjects (OS, DBMS) come from `lib/mock.ts`; the user's own subjects are created through the api. Everything is saved in localStorage |
+| API | `apps/api` | Express 5: `/syllabus/image`, `/study/topic`, `/study/ask` (streamed), `/quiz/generate`, `/health`, plus the unused `/pdf/*` proxy |
+| PDF client + microservice | `packages/pdf-client`, `~/Desktop/structured-pdf-data` | Working and live, but not connected to the app yet (see `structured-pdf-data.md`) |
+| Report | `utils/project-report.tex` | Full draft, NIT Jalandhar format. **Never compiled** (no LaTeX on this Mac; use Overleaf with `utils/assets/nitj-logo.png`). Describes an older version of the app, see below |
+| Deck | `utils/presentation.pptx` | 17 slides, built by `utils/build_presentation.py`. App screenshots are of the old design |
+| Format references | `example_docs/` | NIT Jalandhar report PDF + "Fine-Grained Hate Speech" pptx |
+
+**Run it:** `npm run dev` from the repo root → http://localhost:3000. Keys are in the root `.env` (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, all set); restart after changing it. Never print or commit keys.
+
+## Remaining work, in suggested order
+1. **Commit** the 2026-12-23 work.
+2. **Iterative RAG** (the project's title feature, only partly there): past reports decide *which topics* get questions (`topicStandings` + `allocateQuestions` in `lib/cbl.ts`), but the question writer never sees the student's past mistakes. Send wrong and misinformed answers from earlier reports to `/quiz/generate` and have it target them.
+3. **Tutor questions as a weak-topic signal:** topics the student asks about most get more quiz questions. Suggested to the user, not answered yet.
+4. **PDF upload:** the tab exists but creates a subject with no topics. Plan: PDF → the same `SyllabusTree`.
+5. **Database and login:** Postgres + Prisma; replace `lib/store.ts` with api calls. Until then, clearing browser data deletes everything.
+6. **Report (.tex):** compile in Overleaf; replace the "overall time limit" text (around line 755) with per-question timers; add diagrams/charts, the AI tutor and the free AI services. Ask the user: remove "November 2026" from the title page? Add the Amplifire and "why CBL" material?
+7. **Deck:** retake screenshots (`utils/capture_screens.sh`) and rebuild.
+8. **Automated tests:** none exist. Start with `lib/cbl.ts`.
+9. **Pilot study** to calibrate the timing-based confidence values with real students.
+
+**Not tested yet:** a full AI-written quiz taken in the browser, dropping a file onto the upload box, "Rewrite all" notes, a full "Let me teach it" chat, a real phone, Groq photo reading.
 
 ## Update 2026-12-17: syllabus image → tree (built)
-- `apps/api/src/syllabus.ts` + `POST /syllabus/image` `{images: [data URLs, 1–6]}` → `SyllabusTree` `{subject, units[{title, topics[{title, subtopics[]}]}]}`. Calls OpenRouter; `normalize()` drops empty/duplicate nodes.
+- `apps/api/src/syllabus.ts` + `POST /syllabus/image` `{images: [data URLs, 1–6]}` → `SyllabusTree` `{subject, units[{title, topics[{title, subtopics[]}]}]}`. Calls the AI through `llm.ts`; `normalize()` drops empty/duplicate nodes.
 - Web: `lib/api.ts` (downscales photos to ≤2000px JPEG, posts to `NEXT_PUBLIC_API_URL`, default `http://localhost:4000`); `/subjects/new` image tab accepts several photos, shows "Reading syllabus…" and errors; the subject stores `syllabus` + flat `topics`; the subject page shows a "Syllabus" card.
-- Needs `OPENROUTER_API_KEY` in root `.env` (never in `.env.example`, which is tracked by git). Tested end to end on 2026-12-17 with a 4-unit OS syllabus image: 22 topics, ~5.5 s, course code/credits/textbooks ignored.
+- Tested end to end on 2026-12-17 with a 4-unit OS syllabus image: 22 topics, ~5.5 s, course code/credits/textbooks ignored.
 - The prompt makes each topic stand alone ("prevention" → "Deadlock prevention"), and `normalize()` capitalises the first letter of each topic.
 - `.claude/launch.json` now has `api` (port 4000) next to `web`.
 - Subject page redesigned (2026-12-17): compact header, one stat strip, then two panes that fit the viewport without page scroll: **Syllabus tree (left, collapsible units)** | **Topic rankings (right)**, each scrolling inside. Charts/reports sit below. Buttons are "Study" (was "Just study") and are disabled with a hint until content exists.
 - **Study material + quiz generation (built 2026-12-17):**
-  - api: `src/llm.ts` (shared OpenRouter call), `src/study.ts`: `POST /study/topic` → `{markdown}` (~700 words, ~10 s), `POST /quiz/generate` `{subject, topics:[{id,name,subtopics,count,notes?}]}` → `{questions}` (max 30).
+  - api: `src/llm.ts` (all AI calls, see "free AI services"), `src/study.ts`: `POST /study/topic` → `{markdown}` (~700 words, ~10 s), `POST /quiz/generate` `{subject, topics:[{id,name,subtopics,count,notes?}]}` → `{questions}` (max 30).
   - web: `lib/generate.ts` (`ensureMaterial`, `syllabusTopics`, `needsMaterial`), `components/generation-runner.tsx`, `store.updateSubject/getSubject/setGenerating` (`state.generating` is in-memory only).
   - Subject page: live "Writing study material · x of y" strip with %, the topics being written, failed count + Retry; syllabus topics show ✓ / writing… / queued and link to `study?topic=<id>`. Study unlocks with the first page; the quiz is available as soon as topics exist.
-  - Quiz page: count picker → "Generate N questions" → "Start quiz in full screen" (two clicks because fullscreen needs a fresh click). Generated questions are appended to `subject.questions` so reports can show them.
+  - Quiz page: count slider → "Generate N questions" → "Start quiz in full screen" (two clicks because fullscreen needs a fresh click). Generated questions are appended to `subject.questions` so reports can show them.
   - Tested end to end on a 22-topic OS syllabus: all pages generated, 5-question diagnostic generated (spread over 4 units), report and rankings updated.
   - Known: a fetch that dies mid-request (tab closed, api down) marks that topic failed; press Retry.
 - **Delete subject (2026-12-18):** "Delete" button on the subject page → confirm dialog listing what goes (syllabus tree/topics, study pages + progress, questions, quiz reports). `store.deleteSubject()` cascades: removes the subject (which holds syllabus, pages, questions), its reports and `studied[id]`, and clears `generating[id]`; running generation stops because workers re-check the subject before each topic. Demo (seed) subjects are hidden through `Saved.removed`; "Reset demo" on /about brings them back. Tested in the browser (cancel keeps everything; delete clears storage and returns to the dashboard).
-- **OpenRouter credits:** OpenRouter reserves `max_tokens` up front, so a low balance fails with 402 even for small requests. Quiz `max_tokens` is now `300 + 220 × questions` (was 6000); study pages use 2500. A 402 shows "Your OpenRouter account is out of credits…". On 2026-12-18 the account could afford only ~534 tokens, so pages and quizzes over ~1 question fail until credits are added.
-- Next: iterative RAG (feed previous reports into quiz generation), PDF pipeline into the same tree, Postgres.
-- Older next-steps note: PDF pipeline into the same tree, then study pages per topic, then question bank.
+
+## Update 2026-12-23: UI cleanup (look only; scoring, storage and API unchanged)
+- Style rules: warm off-white background, white cards with hairline borders and no shadows, one deep-teal accent (`#1f6f6a`), semibold (600) headings. Quadrant colours only carry meaning: status labels are a small coloured dot + plain text, not filled pills. All tokens are at the top of `app/globals.css`.
+- Shared pieces in `components/ui.tsx`: `StatStrip`/`Stat` (one card, not four), `Meter` (bar + %), `QuadrantMatrix` (counts optional). `components/nav.tsx` marks the current page.
+- Dashboard: the CBL explainer card is gone; the reports table links to /about instead. Has an empty state with no subjects.
+- Add subject: **syllabus photo is now the default** (PDF doesn't work yet and says so); the upload box accepts drag and drop.
+- Study: a contents list on the left replaces the numbered page buttons.
+- Quiz intro: the start button sits above the marking table.
+- Report rows are real links covering the whole row (keyboard accessible).
+- The deck's app screenshots (`utils/assets/screens`) still show the old look; refresh with `utils/capture_screens.sh`, then rebuild the deck.
+
+## Update 2026-12-23 (later): per-question timers, slider, detailed report, name detection
+- **Per-question timer:** `timeLimitFor()` in `lib/cbl.ts` = 2 × ideal time × max(1, personal pace), rounded up to 5 s, minimum 20 s. At zero the picked answer (if any) is kept and the quiz moves on. There is no shared quiz timer any more. Each `Response` stores `limitSec` and `timedOut` (both optional: older saved reports lack them). Confidence and marks formulas are unchanged.
+- **Question count slider:** `components/count-slider.tsx`, 1 to 30 (api limit), at most 10 per topic; demo subjects stop at their bank size. The api trims extra questions the model writes, so the count is never exceeded (it can still fall short).
+- **Report:** `lib/insights.ts` works out the written summary, change since last quiz, next steps with links to notes, timing facts, per-topic change and results by question type. No LLM call. Question review shows time taken / allowed / ideal and has All / Wrong / Over ideal time filters.
+- **Subject name detection:** choosing photos on /subjects/new reads the syllabus straight away; the name field shimmers, then fills in. A name the user typed is never overwritten. The same result is used on Create, so there is still only one LLM call per upload (choosing different photos reads again).
+
+## Update 2026-12-23 (third): diagrams and charts in study notes
+- Notes are still markdown. Two special code blocks become figures (`components/markdown.tsx`): **`mermaid`** (flowchart, sequence, state, class, ER, Gantt, mindmap) and **`chart`** (JSON: bar, hbar, stacked, line, area, pie, donut, radar, scatter).
+- `components/mermaid-diagram.tsx`: the `mermaid` npm package, downloaded only when a page has a diagram, strict security mode. If a diagram fails to parse it retries with the labels quoted; if that fails it shows a small "couldn't be drawn" box and the rest of the page is fine. **Gantt gotcha:** with `dateFormat X` Mermaid reads starts as ms and ends as seconds, so `fixGanttUnits` converts both to ms.
+- `lib/chart-spec.ts` validates the JSON; `components/study-chart.tsx` draws it with recharts. Each chart has a "Show data" table. The 5 chart colours passed a colour-blind and contrast check on white; re-check before changing them.
+- api `study.ts`: the prompt asks for 2–4 visuals per page, at least one chart when the topic has numbers, and forbids invented measurements. `max_tokens` for pages is **4000**. Diagram source is stripped from the notes excerpt sent to the quiz writer.
+- Older AI pages without visuals show "Rewrite this page" / "Rewrite all N" in the reader (`rewritePages` in `lib/generate.ts`); study progress is kept.
+- All 14 demo pages (OS, DBMS) now have hand-written visuals; the example numbers were computed.
+
+## Update 2026-12-23 (fourth): free AI services
+- `apps/api/src/llm.ts` tries free services in order: Gemini → Groq → OpenRouter `:free` models, skipping any without a key. It moves on when one is busy, out of quota, too slow, or returns broken JSON/cut-off notes. Paid `OPENROUTER_MODEL` runs only with `LLM_ALLOW_PAID=true`. (OpenRouter reserves `max_tokens` up front, so paid use with a low balance fails with 402.)
+- `chat(messages, opts, read)`: `read` parses and checks the reply; if it throws, the next model is tried.
+- Syllabus photos: vision model first; if none is available, `tesseract.js` reads the text locally and a text model builds the tree. Weak on handwriting and blur.
+- OpenRouter free = 50 requests/day (failed ones count), 20/min; 1,000/day after buying $10 credit once. Checked 2026-12-23: Nemotron 3.5 Super wrote good notes and quizzes; Gemma and GLM were busy; Nemotron image input was down (503).
+- Gemini and Groq keys are set and tested (2026-12-23): Groq answers in ~1 s, Gemini 3.5 Flash-Lite in ~3 s and reads photos. `gemini-3.8-flash` hung for 50 s+, so it is not a default. Through the app: photo 2 s, notes 6 s. Groq `qwen3.8-27b` photo reading is untested (rate limited).
+
+## Update 2026-12-23 (fifth): AI tutor in the notes
+- Study page: **Ask AI** button opens a panel beside the notes (a bottom sheet up to 1080px). Starters: Explain it simply, Real-life example, Test me, Let me teach it. Selecting text in the notes shows Explain / Example / Ask….
+- Web: `components/tutor.tsx` (`useTutor`, `TutorPanel`, `SelectionToolbar`). Chats are saved per page in the store (`chats[subjectId][pageId]`, last 40 messages) and deleted with the subject.
+- Api: `POST /study/ask` `{subject, topic, notes, messages:[{role, text, quote?}]}` → streamed answer (`tutorReply` in `study.ts`). Sends the page (first 9,000 characters) and the last 9 messages. Uses `chat(..., {fast: true})`: Groq first, 20 s limit per model. One free request per question.
+- **Streaming:** `/study/ask` sends one JSON object per line (`{add}`, `{text}` = replace all, `{done}`, `{error}`). `llm.ts` streams via `opts.onText`; the 20 s limit is on silence, and Stop or leaving the page cancels the model. In the web app `Answer` reveals text at a steady pace (at least 220 characters a second; change it there if the user finds it too fast) and `closed()` hides half-written diagrams.
+- **Motion:** opening the panel only uses transform/opacity (`--glide` in globals.css), so the notes never re-wrap. The page card slides 280px left into the page list's place (over 1080px wide); below that the tutor is a bottom sheet. New questions glide to the top and the answer fills in below without scrolling.
 
 ## Web app screens (apps/web/app)
 - `/` main dashboard: stats, subject cards, proficiency-over-time chart, all eval reports
-- `/subjects/new`: add subject (PDF or syllabus image). Creates a `pending` subject; generation isn't wired up yet
+- `/subjects/new`: add subject (PDF or syllabus image). A photo is read at once and fills in the name; notes are then written topic by topic. PDF creates a subject with no topics
 - `/subjects/[id]`: subject dashboard: rankings table (priority order), improvement chart, quadrant trend, reports, still-to-study list; `?thanks=<reportId>` banner
-- `/subjects/[id]/study`: paginated markdown reader, marks pages studied
-- `/subjects/[id]/quiz`: full-screen timed quiz (10 Q × 60 s), **no confidence prompt**; tracks time and answer changes
+- `/subjects/[id]/study`: contents list + notes reader with diagrams, charts and the Ask AI tutor; marks pages studied
+- `/subjects/[id]/quiz`: full-screen quiz, 1–30 questions, each with its own timer, **no confidence prompt**; tracks time and answer changes
 - `/reports/[id]`: quadrant matrix, summary, time-vs-ideal chart, per-topic table, question review
 - `/about`: "How it works" (CBL + timing formula + marks)
 - Key code: `lib/cbl.ts` (all scoring/inference), `lib/store.ts` (data layer; localStorage key `studysense-v2`), `lib/mock.ts` (seed data: OS with 3 reports 37→53→73%, DBMS with none)
@@ -67,15 +120,9 @@ Tooling:
 - **Not yet in the report:** the Amplifire comparison and the "why CBL" two-students example, which exist only in the deck (offered, not done).
 - After the first Overleaf compile, check: TikZ figure spacing (Fig 3.1, iterative-RAG loop), the Turborepo URL (`turborepo.com/docs` vs `turbo.build`), the Express citation (OpenJS Foundation)
 
-## Open items / next steps
-1. Compile the report in Overleaf and fix any layout issues
-2. Ask: remove the date from the report title page? Add the Amplifire / why-CBL material to the report?
-3. `git init` + first commit (the user hasn't asked yet; offer it)
-4. Phase 2: Postgres + Prisma + pgvector; choose an LLM provider (undecided); generate study content, question bank and quizzes from past reports (iterative RAG); replace `lib/store.ts` with api calls
-5. Pilot study to calibrate the timing-based confidence constants against self-reported confidence
-
 ## How this user likes to work
 - **Ask before building when there's any doubt** (said explicitly). Use quick multiple-choice questions.
-- Prefers **simple, minimal, classic** design: no loud blue, no multi-colour themes. Applies to the deck and likely the app too.
+- Prefers **simple, minimal, classic** design: no loud blue, no multi-colour themes. Applies to the deck and the app. Motion should be smooth, never jerky.
 - Writes short, informal messages with typos; infer intent, confirm only real ambiguity.
+- Wants AI to stay **free** and online (credits ran out before); no paid models without asking.
 - Wants `context/` kept up to date so chats can be deleted.

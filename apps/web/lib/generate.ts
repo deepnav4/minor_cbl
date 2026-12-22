@@ -56,6 +56,51 @@ export function ensureMaterial(subjectId: string, opts: { retryFailed?: boolean 
   }
 }
 
+/** True once a page has at least one diagram or chart. */
+export const hasVisuals = (markdown: string) => /^```(mermaid|chart)\b/m.test(markdown);
+
+const rewriting = new Set<string>();
+
+/**
+ * Writes existing pages again, e.g. to add diagrams to notes made before the app supported them.
+ * Each old page stays until its replacement arrives; study progress is kept because the page id doesn't change.
+ */
+export async function rewritePages(subjectId: string, pageIds: string[], onProgress: (done: number) => void): Promise<void> {
+  const queue = pageIds.filter((p) => !rewriting.has(p));
+  queue.forEach((p) => rewriting.add(p));
+  let done = 0;
+  let failure: unknown;
+  const work = async () => {
+    for (let pageId = queue.shift(); pageId; pageId = queue.shift()) {
+      try {
+        const subject = getSubject(subjectId);
+        const page = subject?.pages.find((p) => p.id === pageId);
+        const topic = subject && page && syllabusTopics(subject).find((t) => t.id === page.topicId);
+        if (failure || !subject || !topic) continue;
+        const markdown = await writeTopic(subject, topic);
+        updateSubject(subjectId, (s) => ({ ...s, pages: s.pages.map((p) => (p.id === pageId ? { ...p, markdown } : p)) }));
+        onProgress(++done);
+      } catch (err) {
+        failure = err; // usually credits or connection: stop instead of failing every page
+      } finally {
+        rewriting.delete(pageId);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: CONCURRENCY }, work));
+  if (failure) throw failure;
+}
+
+function writeTopic(subject: Subject, topic: SyllabusTopic): Promise<string> {
+  return topicMaterial({
+    subject: subject.syllabus?.subject || subject.name,
+    unit: topic.unit,
+    topic: topic.name,
+    subtopics: topic.subtopics,
+    siblings: topic.siblings,
+  });
+}
+
 async function worker(subjectId: string, run: { workers: number; topics: Set<string> }) {
   try {
     for (;;) {
@@ -70,13 +115,7 @@ async function worker(subjectId: string, run: { workers: number; topics: Set<str
       run.topics.add(next.id);
       setGenerating(subjectId, [...run.topics]);
       try {
-        const markdown = await topicMaterial({
-          subject: subject.syllabus?.subject || subject.name,
-          unit: next.unit,
-          topic: next.name,
-          subtopics: next.subtopics,
-          siblings: next.siblings,
-        });
+        const markdown = await writeTopic(subject, next);
         const order = new Map(topics.map((t, i) => [t.id, i]));
         updateSubject(subjectId, (s) => {
           if (s.pages.some((p) => p.topicId === next.id)) return s;
