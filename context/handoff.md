@@ -1,16 +1,16 @@
-# Handoff: current state (last updated 2026-12-23)
+# Handoff: current state (last updated 2026-12-26)
 
 Start here. This file plus the rest of `context/` is everything needed to continue; old chats may be deleted.
 
 ## Where things stand
-The whole student flow works end to end: **syllabus photo → topic tree → AI study notes (with diagrams, charts and an AI tutor) → timed quiz → detailed report → next quiz aimed at weak topics.** AI runs on free online services. All data is in the browser (no database, no login).
+The whole student flow works end to end: **syllabus photo → topic tree → AI study notes (with diagrams, charts and an AI tutor) → timed quiz → detailed report → next quiz aimed at weak topics.** AI runs on free online services. Google sign-in is required; all data is still in the browser, per account (no database).
 
-⚠️ **Nothing from 2026-12-23 is committed yet** (UI cleanup, timers, reports, visuals, free AI, tutor). Last commit: `2a334a5`. Commit first when resuming; don't commit without the user's go-ahead.
+⚠️ **The 2026-12-26 work (Google sign-in, Vercel setup) is not committed or deployed yet.** Last commit: `33d129b`. Still needed from the user: a Google OAuth client and a Vercel login. Steps are in the root `README.md`.
 
 | Thing | Where | State |
 |---|---|---|
 | Monorepo | `~/Desktop/minor` | Turborepo + npm workspaces; git, GitHub remote `deepnav4/minor_cbl` |
-| Web app | `apps/web` | Next.js 16. Demo subjects (OS, DBMS) come from `lib/mock.ts`; the user's own subjects are created through the api. Everything is saved in localStorage |
+| Web app | `apps/web` | Next.js 16. Subjects are created through the api; there is no demo data (removed 2026-12-26). Everything is saved in localStorage |
 | API | `apps/api` | Express 5: `/syllabus/image`, `/study/topic`, `/study/ask` (streamed), `/quiz/generate`, `/health`, plus the unused `/pdf/*` proxy |
 | PDF client + microservice | `packages/pdf-client`, `~/Desktop/structured-pdf-data` | Working and live, but not connected to the app yet (see `structured-pdf-data.md`) |
 | Report | `utils/project-report.tex` | Full draft, NIT Jalandhar format. **Never compiled** (no LaTeX on this Mac; use Overleaf with `utils/assets/nitj-logo.png`). Describes an older version of the app, see below |
@@ -20,11 +20,11 @@ The whole student flow works end to end: **syllabus photo → topic tree → AI 
 **Run it:** `npm run dev` from the repo root → http://localhost:3000. Keys are in the root `.env` (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, all set); restart after changing it. Never print or commit keys.
 
 ## Remaining work, in suggested order
-1. **Commit** the 2026-12-23 work.
+1. **Go live:** Google OAuth client → keys in `.env` and Vercel → commit → deploy → add the live address to the Google redirect URIs → test a real sign-in.
 2. **Iterative RAG** (the project's title feature, only partly there): past reports decide *which topics* get questions (`topicStandings` + `allocateQuestions` in `lib/cbl.ts`), but the question writer never sees the student's past mistakes. Send wrong and misinformed answers from earlier reports to `/quiz/generate` and have it target them.
 3. **Tutor questions as a weak-topic signal:** topics the student asks about most get more quiz questions. Suggested to the user, not answered yet.
 4. **PDF upload:** the tab exists but creates a subject with no topics. Plan: PDF → the same `SyllabusTree`.
-5. **Database and login:** Postgres + Prisma; replace `lib/store.ts` with api calls. Until then, clearing browser data deletes everything.
+5. **Database:** login exists (Google), but data doesn't follow the account to other devices. Postgres + Prisma; replace `lib/store.ts` with api calls. Until then, clearing browser data deletes everything.
 6. **Report (.tex):** compile in Overleaf; replace the "overall time limit" text (around line 755) with per-question timers; add diagrams/charts, the AI tutor and the free AI services. Ask the user: remove "November 2026" from the title page? Add the Amplifire and "why CBL" material?
 7. **Deck:** retake screenshots (`utils/capture_screens.sh`) and rebuild.
 8. **Automated tests:** none exist. Start with `lib/cbl.ts`.
@@ -86,7 +86,18 @@ The whole student flow works end to end: **syllabus photo → topic tree → AI 
 - **Streaming:** `/study/ask` sends one JSON object per line (`{add}`, `{text}` = replace all, `{done}`, `{error}`). `llm.ts` streams via `opts.onText`; the 20 s limit is on silence, and Stop or leaving the page cancels the model. In the web app `Answer` reveals text at a steady pace (at least 220 characters a second; change it there if the user finds it too fast) and `closed()` hides half-written diagrams.
 - **Motion:** opening the panel only uses transform/opacity (`--glide` in globals.css), so the notes never re-wrap. The page card slides 280px left into the page list's place (over 1080px wide); below that the tutor is a bottom sheet. New questions glide to the top and the answer fills in below without scrolling.
 
+## Update 2026-12-26: Google sign-in and Vercel setup
+- `apps/web/lib/auth.ts` (NextAuth v4 options), `app/api/auth/[...nextauth]/route.ts`, `proxy.ts` (sends signed-out visitors to `/login`), `app/login/page.tsx`, `components/account.tsx` (name + Sign out, Google button).
+- The api routes moved to `apps/api/src/app.ts`; `apps/web/pages/api/[...path].ts` serves them at `/api` and answers 401 without a session. `src/index.ts` is only the standalone server on port 4000 (localhost only).
+- Store: `layout.tsx` puts the user id on `<html data-user>`; `lib/store.ts` uses key `studysense-v2:<id>`. Data from before accounts moves to the first account that signs in.
+- Photos are shrunk to fit Vercel's 4.5 MB request limit (`toDataUrl` in `lib/api.ts`).
+- `next.config.ts` lists the Tesseract files to deploy, since they are loaded at run time.
+- **Demo data removed** (user request): `lib/mock.ts`, the "Reset demo data" button and `Saved.removed` are gone, so older notes here about demo subjects no longer apply. New accounts start empty. `utils/capture_screens.sh` relied on the demo subjects and on no sign-in, so it needs rework before the deck screenshots can be retaken.
+- The user commits, pushes and deploys themselves.
+- Tested on a production build with a made-up session: redirects, 401s, tutor streaming, quiz generation, data move, phone header. **Not tested:** a real Google sign-in, anything on Vercel, Tesseract on Vercel.
+
 ## Web app screens (apps/web/app)
+- `/login`: Continue with Google; the only page open to signed-out visitors
 - `/` main dashboard: stats, subject cards, proficiency-over-time chart, all eval reports
 - `/subjects/new`: add subject (PDF or syllabus image). A photo is read at once and fills in the name; notes are then written topic by topic. PDF creates a subject with no topics
 - `/subjects/[id]`: subject dashboard: rankings table (priority order), improvement chart, quadrant trend, reports, still-to-study list; `?thanks=<reportId>` banner
@@ -94,7 +105,7 @@ The whole student flow works end to end: **syllabus photo → topic tree → AI 
 - `/subjects/[id]/quiz`: full-screen quiz, 1–30 questions, each with its own timer, **no confidence prompt**; tracks time and answer changes
 - `/reports/[id]`: quadrant matrix, summary, time-vs-ideal chart, per-topic table, question review
 - `/about`: "How it works" (CBL + timing formula + marks)
-- Key code: `lib/cbl.ts` (all scoring/inference), `lib/store.ts` (data layer; localStorage key `studysense-v2`), `lib/mock.ts` (seed data: OS with 3 reports 37→53→73%, DBMS with none)
+- Key code: `lib/cbl.ts` (all scoring/inference), `lib/store.ts` (data layer; localStorage key `studysense-v2`)
 
 ## Deck (utils/presentation.pptx) — current slide list
 1 Title (NIT Jalandhar layout; heading **"Confidence-Based Adaptive Learning with Iterative RAG"**, no "StudySense", **no date**; Presented by 3 students; Under the supervision of Dr. Nisha Chaurasia, Department of Information Technology) ·

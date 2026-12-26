@@ -27,3 +27,6 @@
 - **2026-12-23** — Study notes include diagrams (Mermaid) and charts (own small JSON format drawn with recharts, already a dependency). Mermaid also has pie/bar charts, but its styling and tooltips are weaker, so charts use recharts.
 - **2026-12-23** — AI runs on free online services with automatic switching instead of one paid model, because credits kept running out. The user wanted online services rather than local Ollama.
 - **2026-12-23** — The AI tutor sits beside the notes and answers from the open page, instead of being a separate chat screen, so students can ask without leaving what they are reading.
+- **2026-12-26** — Deploy target is **Vercel**, as one project: the web app serves the Express api at `/api` (same address, so the sign-in cookie protects it and no CORS is needed).
+- **2026-12-26** — Sign-in is **Google only**, with NextAuth v4 and cookie sessions; no database. The whole app needs sign-in, because every AI call uses the shared free limits. Data stays in localStorage, separately per Google account.
+- **2026-12-26** — Demo subjects and reports removed before going live; every account starts empty.

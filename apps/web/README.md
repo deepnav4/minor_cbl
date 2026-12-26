@@ -1,5 +1,5 @@
 # web
 
-Next.js 15 (App Router, TypeScript). Runs on http://localhost:3000.
+Next.js 16 (App Router, TypeScript). Runs on http://localhost:3000.
 
-Talks to `apps/api` at `NEXT_PUBLIC_API_URL` (default http://localhost:4000).
+Serves `apps/api` at `/api` (`pages/api/[...path].ts`) for signed-in users. Google sign-in: `lib/auth.ts`, `proxy.ts`.

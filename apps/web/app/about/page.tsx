@@ -1,7 +1,5 @@
-"use client";
 import Link from "next/link";
 import { QuadrantMatrix } from "@/components/ui";
-import { resetDemo } from "@/lib/store";
 
 export default function About() {
   return (
@@ -99,16 +97,6 @@ export default function About() {
       </section>
 
       <div className="row small muted">
-        <span>Demo data is kept in this browser only.</span>
-        <button
-          className="btn"
-          onClick={() => {
-            resetDemo();
-            alert("Demo data reset.");
-          }}
-        >
-          Reset demo data
-        </button>
         <span className="spacer" />
         <Link href="/">Back to dashboard</Link>
       </div>

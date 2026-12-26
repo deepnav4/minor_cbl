@@ -99,6 +99,39 @@ strong {
 .brand:hover {
   text-decoration: none;
 }
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  height: 100%;
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-left: 24px;
+  border-left: 1px solid var(--border);
+  font-size: 14px;
+}
+.account-name {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.login {
+  max-width: 400px;
+  margin: 9vh auto 0;
+  text-align: center;
+}
+.login p {
+  margin: 8px 0 24px;
+  color: var(--muted);
+}
+.login .btn {
+  width: 100%;
+  gap: 10px;
+}
 .nav {
   display: flex;
   gap: 24px;
@@ -1615,6 +1648,9 @@ strong {
 }
 
 @media (max-width: 860px) {
+  .account-name {
+    display: none;
+  }
   .grid-2,
   .subject-panes,
   .reader {
@@ -1654,6 +1690,26 @@ strong {
   }
   .brand {
     font-size: 15px;
+  }
+  /* Two rows: brand and Sign out, then the page links. */
+  .topbar-inner:has(.nav) {
+    height: 96px;
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 0;
+  }
+  .topbar-right {
+    display: contents;
+  }
+  .account {
+    padding-left: 0;
+    border-left: none;
+  }
+  .topbar .nav {
+    order: 1;
+    width: 100%;
+    height: 44px;
+    gap: 20px;
   }
   .nav {
     gap: 12px;

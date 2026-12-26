@@ -1,16 +1,25 @@
 import type { ChatMessage, Question, SyllabusTree } from "./types";
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const API = "/api";
+/** Vercel refuses requests over 4.5 MB, so all photos together must stay below this many characters. */
+const MAX_UPLOAD = 4_000_000;
+/** [longest side in px, JPEG quality], best first. */
+const PHOTO_SIZES = [[2000, 0.85], [1600, 0.8], [1400, 0.7], [1200, 0.6], [1000, 0.5]] as const;
 
-/** Shrinks a photo to at most 2000px on its long side (models downscale anyway) and returns a JPEG data URL. */
-async function toDataUrl(file: File): Promise<string> {
+/** Shrinks a photo to at most 2000px on its long side (models downscale anyway), or smaller to fit `budget`. Returns a JPEG data URL. */
+async function toDataUrl(file: File, budget: number): Promise<string> {
   const img = await createImageBitmap(file);
-  const scale = Math.min(1, 2000 / Math.max(img.width, img.height));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(img.width * scale);
-  canvas.height = Math.round(img.height * scale);
-  canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.85);
+  let url = "";
+  for (const [side, quality] of PHOTO_SIZES) {
+    const scale = Math.min(1, side / Math.max(img.width, img.height));
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d")!.drawImage(img, 0, 0, canvas.width, canvas.height);
+    url = canvas.toDataURL("image/jpeg", quality);
+    if (url.length <= budget) break;
+  }
+  return url;
 }
 
 async function send(path: string, payload: unknown, signal?: AbortSignal): Promise<Response> {
@@ -23,7 +32,7 @@ async function send(path: string, payload: unknown, signal?: AbortSignal): Promi
     });
   } catch (err) {
     if (signal?.aborted) throw err;
-    throw new Error(`can't reach the api at ${API}; is it running?`);
+    throw new Error("can't reach the server; check your connection");
   }
 }
 
@@ -35,7 +44,7 @@ async function post<T>(path: string, payload: unknown): Promise<T> {
 }
 
 export async function syllabusFromImages(files: File[]): Promise<SyllabusTree> {
-  const images = await Promise.all(files.map(toDataUrl));
+  const images = await Promise.all(files.map((f) => toDataUrl(f, MAX_UPLOAD / files.length)));
   return post<SyllabusTree>("/syllabus/image", { images });
 }
 

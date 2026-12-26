@@ -41,7 +41,7 @@ export default function Quiz({ params }: { params: Promise<{ id: string }> }) {
   const subject = state?.subjects.find((s) => s.id === id);
   const reports = state ? state.reports.filter((r) => r.subjectId === id) : [];
   const isDiagnostic = reports.length === 0;
-  /** Subjects made from a syllabus get fresh LLM questions; demo subjects draw from their fixed bank. */
+  /** Subjects made from a syllabus get fresh LLM questions; others can only reuse saved questions. */
   const generated = !!subject?.syllabus;
   const available = generated ? Infinity : (subject?.questions.length ?? 0);
   const maxCount = Math.max(1, Math.min(MAX_QUESTIONS, generated ? (subject?.topics.length ?? 0) * MAX_PER_TOPIC : available));

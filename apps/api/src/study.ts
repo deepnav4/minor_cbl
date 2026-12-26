@@ -1,5 +1,5 @@
 // Study material per topic, and quiz questions for a set of topics.
-import { chat, parseJson, type Message } from "./llm.js";
+import { chat, parseJson, type Message } from "./llm";
 
 export interface MaterialRequest {
   subject: string;

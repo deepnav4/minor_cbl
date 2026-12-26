@@ -1,6 +1,6 @@
 import { tmpdir } from "node:os";
 import { createWorker } from "tesseract.js";
-import { chat, parseJson } from "./llm.js";
+import { chat, parseJson } from "./llm";
 
 // Syllabus image(s) → syllabus tree, using a vision model (see llm.ts).
 

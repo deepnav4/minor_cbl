@@ -1,6 +1,7 @@
 # api
 
-Express 5 + TypeScript (run with `tsx`). Runs on http://localhost:4000.
+Express 5 + TypeScript. The routes are in `src/app.ts`; the web app serves them at `/api`, behind sign-in.
+`npm run dev` also runs them on their own at http://localhost:4000 (this computer only, no sign-in) for testing.
 
 | Route | Description |
 |---|---|

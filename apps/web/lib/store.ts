@@ -1,8 +1,7 @@
 "use client";
-// Phase-1 data layer: mock seed data + the user's own activity kept in localStorage.
+// Data layer: the user's subjects, reports and progress, kept in localStorage.
 // In phase 2 these functions become calls to apps/api; the pages don't need to change.
 import { useEffect, useState } from "react";
-import { seedReports, seedStudied, seedSubjects } from "./mock";
 import type { ChatMessage, Report, Subject } from "./types";
 
 /** AI tutor chats: subjectId → pageId → messages. */
@@ -22,23 +21,31 @@ interface Saved {
   reports: Report[];
   studied: Record<string, string[]>;
   chats: Chats;
-  /** Demo (seed) subjects the user deleted; seeds can't be removed from mock.ts, so they are hidden. */
-  removed: string[];
 }
 
-const KEY = "studysense-v2";
+const LEGACY_KEY = "studysense-v2";
+/** Each account has its own data in this browser. layout.tsx puts the user id on <html>; signing in or out reloads the page. */
+const key = () => `${LEGACY_KEY}:${document.documentElement.dataset.user ?? ""}`;
 const listeners = new Set<() => void>();
 let saved: Saved | null = null;
 let generating: Record<string, string[]> = {};
 
 function read(): Saved {
   if (saved) return saved;
-  saved = { subjects: [], reports: [], studied: {}, chats: {}, removed: [] };
+  saved = { subjects: [], reports: [], studied: {}, chats: {} };
   try {
-    const raw = localStorage.getItem(KEY);
+    let raw = localStorage.getItem(key());
+    if (!raw && document.documentElement.dataset.user) {
+      // Data from before accounts existed goes to the first person who signs in.
+      raw = localStorage.getItem(LEGACY_KEY);
+      if (raw) {
+        localStorage.setItem(key(), raw);
+        localStorage.removeItem(LEGACY_KEY);
+      }
+    }
     if (raw) saved = { ...saved, ...JSON.parse(raw) };
   } catch {
-    // storage unavailable: run on seed data only
+    // storage unavailable: keep data in memory only
   }
   return saved!;
 }
@@ -46,7 +53,7 @@ function read(): Saved {
 function write(next: Saved) {
   saved = next;
   try {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    localStorage.setItem(key(), JSON.stringify(next));
   } catch {
     // ignore
   }
@@ -55,13 +62,12 @@ function write(next: Saved) {
 
 function snapshot(): State {
   const s = read();
-  const gone = new Set(s.removed ?? []);
-  const studied: Record<string, string[]> = {};
-  for (const [k, v] of Object.entries({ ...seedStudied, ...s.studied })) if (!gone.has(k)) studied[k] = v;
+  const ids = new Set(s.subjects.map((x) => x.id));
   return {
-    subjects: [...seedSubjects, ...s.subjects].filter((x) => !gone.has(x.id)),
-    reports: [...seedReports, ...s.reports].filter((r) => !gone.has(r.subjectId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
-    studied,
+    subjects: s.subjects,
+    // Quizzes taken on the old demo subjects may still be saved; without their subject they can't be shown.
+    reports: s.reports.filter((r) => ids.has(r.subjectId)).sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    studied: s.studied,
     chats: s.chats,
     generating,
   };
@@ -90,7 +96,6 @@ export function getSubject(id: string): Subject | undefined {
   return snapshot().subjects.find((s) => s.id === id);
 }
 
-/** Updates a user-added subject (seed subjects are read-only). */
 export function updateSubject(id: string, fn: (s: Subject) => Subject) {
   const s = read();
   if (!s.subjects.some((x) => x.id === id)) return;
@@ -140,7 +145,6 @@ export function clearChat(subjectId: string, pageId: string) {
  */
 export function deleteSubject(id: string) {
   const s = read();
-  const isSeed = seedSubjects.some((x) => x.id === id);
   const studied = { ...s.studied };
   delete studied[id];
   const chats = { ...s.chats };
@@ -152,12 +156,7 @@ export function deleteSubject(id: string) {
     reports: s.reports.filter((r) => r.subjectId !== id),
     studied,
     chats,
-    removed: isSeed ? [...new Set([...(s.removed ?? []), id])] : (s.removed ?? []),
   });
-}
-
-export function resetDemo() {
-  write({ subjects: [], reports: [], studied: {}, chats: {}, removed: [] });
 }
 
 export function newId(prefix: string) {

@@ -10,3 +10,4 @@ utils/*.aux
 utils/*.log
 utils/*.out
 utils/*.toc
+.memory/.initialized
